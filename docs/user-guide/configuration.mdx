@@ -80,6 +80,34 @@ one of these in place multiplies your span volume by the world size.
 | `metrics_enabled` | `True` | Enable metric instruments. |
 | `logs_enabled` | `False` | Enable the OTel log bridge. See [Logging Bridge](../user-guide/logging-bridge.mdx). |
 
+### Cyclic-GC diagnostics
+
+These options observe GC; they never change thresholds, freeze objects, force
+a collection, or disable automatic GC. The observer starts only when telemetry,
+metrics, and `gc_diagnostics_enabled` are all enabled. Shutdown removes its
+callback and drains observations before providers are flushed. Initialize
+telemetry separately in each worker process; an inherited callback does no
+work after a fork.
+
+| Field | Default | Description |
+|---|---|---|
+| `gc_diagnostics_enabled` | `False` | Enable cyclic-GC metrics and slow-collection warnings. |
+| `gc_slow_collection_seconds` | `0.1` | Nonnegative, finite slow-collection threshold. |
+| `gc_stack_depth` | `0` | Capture up to 64 trigger frames for slow collections; zero disables stacks. |
+| `gc_buffer_size` | `256` | Maximum retained duration/stack samples; totals are retained independently. |
+| `gc_poll_interval_seconds` | `1.0` | Positive, finite reporting interval. |
+
+Each field maps to its uppercase prefixed environment variable, for example
+`NEMO_LENS_GC_DIAGNOSTICS_ENABLED=1`. The usual consumer-prefix/fallback rules
+apply. Stack capture is separately opt-in because filenames and function names
+can reveal application details. Frames and local variables are not retained.
+
+The callback updates fixed-size generation totals and a bounded queue.
+Metric recording and warning formatting run on a separate reporting thread.
+That thread still needs the GIL: late reporting does not mean collection ended
+late, and wall time minus collecting-thread CPU is **not** a direct GIL-wait
+measurement.
+
 ### Granularity
 
 | Field | Default | Description |

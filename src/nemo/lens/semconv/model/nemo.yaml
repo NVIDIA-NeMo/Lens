@@ -3,6 +3,12 @@ groups:
   type: attribute_group
   brief: nemo.* attribute names.
   attributes:
+  - id: nemo.gc.generation
+    type: int
+    stability: development
+    brief: CPython cyclic garbage collector generation (0, 1, or 2).
+    annotations:
+      constant: NEMO_GC_GENERATION
   - id: nemo.run.id
     type: string
     stability: development
