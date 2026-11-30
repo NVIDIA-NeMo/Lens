@@ -34,6 +34,9 @@ sdk = [
     "opentelemetry-sdk>=1.20.0",
     "opentelemetry-exporter-otlp-proto-grpc>=1.20.0",
     "opentelemetry-exporter-otlp-proto-http>=1.20.0",
+    # Enforce patched versions for transitive exporter dependencies on SDK installs.
+    "protobuf>=6.33.5",  # CVE-2026-0994
+    "urllib3>=2.8.0",  # CVE-2026-97687, CVE-2026-97688, CVE-2026-97689
 ]
 fastapi = [
     "nemo-lens[sdk]",
