@@ -24,6 +24,33 @@ from __future__ import annotations
 import logging
 
 
+def _build_logging_handler(logger_provider) -> logging.Handler:
+    """Build an OTel ``LoggingHandler`` from whichever package ships it.
+
+    ``opentelemetry-instrumentation-logging`` ships the handler since 0.61b0,
+    and ``opentelemetry-sdk`` 1.46.0 removed its own copy, so the instrumentation
+    package is preferred and older SDKs fall back to ``opentelemetry.sdk._logs``.
+    The instrumentation handler adds the ``code.*`` attributes only on request;
+    requesting them keeps the attributes the SDK handler always emitted.
+
+    Args:
+        logger_provider: The SDK ``LoggerProvider`` the handler emits through.
+
+    Returns:
+        A logging handler that forwards records to ``logger_provider``.
+
+    Raises:
+        ImportError: If neither package provides ``LoggingHandler``.
+    """
+    try:
+        from opentelemetry.instrumentation.logging.handler import LoggingHandler
+    except ImportError:
+        from opentelemetry.sdk._logs import LoggingHandler
+
+        return LoggingHandler(logger_provider=logger_provider)
+    return LoggingHandler(logger_provider=logger_provider, log_code_attributes=True)
+
+
 def setup_logging_bridge(logger_name: str = "", level: int = logging.INFO) -> None:
     """Bridge Python logging to the OTel LoggerProvider.
 
@@ -36,13 +63,13 @@ def setup_logging_bridge(logger_name: str = "", level: int = logging.INFO) -> No
     """
     try:
         from opentelemetry._logs import get_logger_provider
-        from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
+        from opentelemetry.sdk._logs import LoggerProvider
 
         logger_provider = get_logger_provider()
         if not isinstance(logger_provider, LoggerProvider):
             return
 
-        handler = LoggingHandler(logger_provider=logger_provider)
+        handler = _build_logging_handler(logger_provider)
         handler.setLevel(level)
         logging.getLogger(logger_name).addHandler(handler)
     except ImportError:

@@ -23,6 +23,7 @@ import signal
 import sys
 import threading
 import time
+import types
 import uuid
 
 import pytest
@@ -1129,9 +1130,10 @@ class TestConsoleExporterJsonl:
             provider.shutdown()
 
     def test_log_export_writes_one_line_per_record(self):
-        from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
+        from opentelemetry.sdk._logs import LoggerProvider
         from opentelemetry.sdk._logs.export import SimpleLogRecordProcessor
 
+        from nemo.lens.logging_bridge import _build_logging_handler
         from nemo.lens.providers import _build_log_exporter
 
         exporter = _build_log_exporter(self._console_cfg())
@@ -1144,7 +1146,8 @@ class TestConsoleExporterJsonl:
         logger = logging.getLogger("nemo.lens.tests.jsonl")
         logger.setLevel(logging.INFO)
         logger.propagate = False
-        handler = LoggingHandler(level=logging.INFO, logger_provider=provider)
+        handler = _build_logging_handler(provider)
+        handler.setLevel(logging.INFO)
         logger.addHandler(handler)
         try:
             logger.info("first")
@@ -1155,6 +1158,25 @@ class TestConsoleExporterJsonl:
         lines = [line for line in buf.getvalue().splitlines() if line.strip()]
         assert len(lines) == 2
         assert [json.loads(line)["body"] for line in lines] == ["first", "second"]
+
+    def test_log_exporter_falls_back_to_pre_1_39_console_name(self, monkeypatch):
+        """SDKs before 1.39 only export the console log exporter as ``ConsoleLogExporter``."""
+        from nemo.lens.providers import _build_log_exporter, _compact_jsonl_formatter
+
+        class ConsoleLogExporter:
+            """Mirrors the pre-1.39 console log exporter's ``formatter`` keyword."""
+
+            def __init__(self, formatter):
+                self.formatter = formatter
+
+        export_module = types.ModuleType("opentelemetry.sdk._logs.export")
+        export_module.ConsoleLogExporter = ConsoleLogExporter
+        monkeypatch.setitem(sys.modules, export_module.__name__, export_module)
+
+        exporter = _build_log_exporter(self._console_cfg())
+
+        assert isinstance(exporter, ConsoleLogExporter)
+        assert exporter.formatter is _compact_jsonl_formatter
 
     def test_formatter_emits_single_trailing_newline(self):
         from opentelemetry.sdk.trace import TracerProvider
