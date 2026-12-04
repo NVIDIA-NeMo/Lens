@@ -17,6 +17,10 @@ Provides unified tracing, metrics, and log bridging across distributed training 
 
 ## Install
 
+Optional [cyclic-GC diagnostics](docs/user-guide/configuration.mdx#cyclic-gc-diagnostics)
+report collection wall/CPU time and bounded slow-collection stacks without
+changing the application's GC policy.
+
 ```bash
 pip install nemo-lens           # API only — no-op at runtime, no SDK overhead
 pip install 'nemo-lens[sdk]'    # adds SDK + OTLP exporters, required wherever telemetry is enabled

@@ -247,6 +247,29 @@ record_metrics(handle.meter, "myproject", latency_ms=12.0, queue_depth=3)
 
 Reach for a dedicated module (the `WeakKeyDictionary` pattern the shipped `inference.py` uses) only when a series needs per-point logic the registry does not express — for example inference token usage, which fans one call out into `input`/`output` points carrying `gen_ai.token.type`.
 
+## Optional cyclic-GC metrics
+
+Enable the observer described in [Configuration](configuration.mdx).
+All generation-specific points use `nemo.gc.generation` (0, 1, or 2);
+no request, checkpoint, stack, or thread identifiers are metric labels.
+
+| Name | Kind | Unit |
+|---|---|---|
+| `runtime.python.gc.collections` | Counter | collection |
+| `runtime.python.gc.wall_time` | Counter | s |
+| `runtime.python.gc.cpu_time` | Counter | s |
+| `runtime.python.gc.collected` | Counter | object |
+| `runtime.python.gc.uncollectable` | Counter | object |
+| `runtime.python.gc.duration` | Histogram | s |
+| `runtime.python.gc.dropped_samples` | Counter | collection |
+
+Counts and cumulative wall/CPU times cover every completed collection observed
+after setup. Duration histograms and optional trigger stacks use a bounded queue;
+when reporting falls behind, oldest samples are dropped and counted explicitly.
+Do not interpret histogram quantiles as complete when dropped samples increase.
+Collections overlapping a checkpoint phase are part of that phase, not extra
+time to add to its duration.
+
 ## Choose Between Gauges and Histograms
 
 - **Gauge**: Point-in-time value. Prometheus shows the last reported value. Good for losses, rates, and counts.
