@@ -698,10 +698,30 @@ def _build_metric_exporter(config: NemoLensConfig):
 
 
 def _build_log_exporter(config: NemoLensConfig):
-    if config.exporter == "console":
-        from opentelemetry.sdk._logs.export import ConsoleLogExporter
+    """Build the log record exporter selected by ``config.exporter``.
 
-        return ConsoleLogExporter(formatter=_compact_jsonl_formatter)
+    The console exporter is ``ConsoleLogRecordExporter`` since opentelemetry-sdk
+    1.39.0; 1.46.0 removed the ``ConsoleLogExporter`` alias that older SDKs
+    still need, so the new name is tried first.
+
+    Args:
+        config: Lens configuration; ``exporter`` picks console or OTLP.
+
+    Returns:
+        A console or OTLP log record exporter.
+
+    Raises:
+        ImportError: If no OTLP log exporter package is installed.
+    """
+    if config.exporter == "console":
+        try:
+            from opentelemetry.sdk._logs.export import ConsoleLogRecordExporter
+        except ImportError:
+            from opentelemetry.sdk._logs.export import (
+                ConsoleLogExporter as ConsoleLogRecordExporter,
+            )
+
+        return ConsoleLogRecordExporter(formatter=_compact_jsonl_formatter)
 
     protocol = _resolve_otlp_protocol("logs")
     prefer_http = protocol in ("http/protobuf", "http/json")

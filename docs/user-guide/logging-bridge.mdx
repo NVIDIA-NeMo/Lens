@@ -28,12 +28,14 @@ setup_logging_bridge()            # installs the Python logging handler
 
 ## What It Does
 
-This function installs an `opentelemetry.sdk._logs.LoggingHandler` on the specified Python logger (which defaults to the root logger). The handler performs the following actions:
+This function installs an OTel `LoggingHandler` on the specified Python logger (which defaults to the root logger). The handler performs the following actions:
 
 1. Captures the log record.
 2. Reads the current OTel context to obtain the `trace_id` and `span_id`.
 3. Emits an OTel `LogRecord` through the `LoggerProvider`.
 4. Batches and sends records through OTLP to the collector.
+
+The handler is `opentelemetry.instrumentation.logging.handler.LoggingHandler` from `opentelemetry-instrumentation-logging`, which the `sdk` extra installs. `opentelemetry-sdk` 1.46.0 removed its own `opentelemetry.sdk._logs.LoggingHandler`; on older SDKs without the instrumentation package, the bridge uses that one instead.
 
 ## Filter by Log Level
 
