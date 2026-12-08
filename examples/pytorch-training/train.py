@@ -18,8 +18,10 @@
 
 Every span name, event name and attribute key comes from ``nemo.lens.semconv``, so the
 trace has the shape a semconv-conformant trainer emits: startup, a checkpoint load on
-resume, one ``nv.dl.training.iteration`` per step with its forward/backward and optimizer
-children, periodic evaluation, and periodic checkpoints.
+resume, and one ``nv.dl.training.iter_block`` root per pass of the training loop. Each
+pass holds the ``nv.dl.training.iteration`` for its step, with forward/backward and
+optimizer children, the pass's checkpoint finalize, and any checkpoint save or evaluation
+the pass runs.
 
 Checkpoints use PyTorch Distributed Checkpoint. By default they are asynchronous
 (``torch.distributed.checkpoint.async_save``): the save spans cover only the part the
@@ -82,6 +84,7 @@ from nemo.lens.semconv.spans import (
     NV_DL_TRAINING_CHECKPOINT_SAVE_STATE_DICT,
     NV_DL_TRAINING_EVALUATE,
     NV_DL_TRAINING_EVALUATE_STEP,
+    NV_DL_TRAINING_ITER_BLOCK,
     NV_DL_TRAINING_ITERATION,
     NV_DL_TRAINING_ITERATION_FORWARD_BACKWARD,
     NV_DL_TRAINING_ITERATION_OPTIMIZER_STEP,
@@ -222,6 +225,57 @@ def _evaluate(tracer, model: nn.Module, batches, step: int, eval_iters: int) -> 
     model.train()
 
 
+def _train_iteration(
+    tracer,
+    model: nn.Module,
+    optimizer,
+    batches,
+    step: int,
+    first: bool,
+    log_interval: int,
+    micro_batch_size: int,
+) -> None:
+    """One training iteration, with its objective and periodic numerics events."""
+    with span_cm(
+        NV_DL_TRAINING_ITERATION,
+        tracer=tracer,
+        **{
+            NV_DL_TRAINING_STEP: step,
+            NV_DL_TRAINING_ITERATION_IS_FIRST: first,
+            NV_DL_TRAINING_ITERATION_SKIPPED: False,
+        },
+    ) as iteration:
+        with span_cm(NV_DL_TRAINING_ITERATION_FORWARD_BACKWARD, tracer=tracer):
+            x, y = next(batches)
+            loss = nn.functional.mse_loss(model(x), y)
+            optimizer.zero_grad()
+            loss.backward()
+        with span_cm(NV_DL_TRAINING_ITERATION_OPTIMIZER_STEP, tracer=tracer) as opt_span:
+            optimizer.step()
+            opt_span.set_attribute(NV_DL_TRAINING_OPTIMIZER_UPDATE_SUCCESSFUL, True)
+
+        iteration.add_event(
+            NV_DL_TRAINING_OBJECTIVE,
+            {
+                NV_DL_TRAINING_STEP: step,
+                NV_DL_TRAINING_OBJECTIVE_NAME: OBJECTIVE,
+                NV_DL_TRAINING_OBJECTIVE_VALUE: loss.item(),
+                NV_DL_MEASUREMENT_DOMAIN: "local",
+            },
+        )
+        if step % log_interval == 0:
+            iteration.add_event(
+                NV_DL_TRAINING_NUMERICS,
+                {
+                    NV_DL_TRAINING_STEP: step,
+                    NV_DL_TRAINING_LEARNING_RATE: optimizer.param_groups[0]["lr"],
+                    NV_DL_TRAINING_GLOBAL_BATCH_SIZE: micro_batch_size,
+                    NV_DL_TRAINING_CONSUMED_SAMPLES: step * micro_batch_size,
+                    NV_DL_MEASUREMENT_DOMAIN: "local",
+                },
+            )
+
+
 def run_training(
     tracer,
     *,
@@ -264,55 +318,22 @@ def run_training(
 
     while step < iterations:
         step += 1
-        with span_cm(
-            NV_DL_TRAINING_ITERATION,
-            tracer=tracer,
-            **{
-                NV_DL_TRAINING_STEP: step,
-                NV_DL_TRAINING_ITERATION_IS_FIRST: first,
-                NV_DL_TRAINING_ITERATION_SKIPPED: False,
-            },
-        ) as iteration:
-            with span_cm(NV_DL_TRAINING_ITERATION_FORWARD_BACKWARD, tracer=tracer):
-                x, y = next(batches)
-                loss = nn.functional.mse_loss(model(x), y)
-                optimizer.zero_grad()
-                loss.backward()
-            with span_cm(NV_DL_TRAINING_ITERATION_OPTIMIZER_STEP, tracer=tracer) as opt_span:
-                optimizer.step()
-                opt_span.set_attribute(NV_DL_TRAINING_OPTIMIZER_UPDATE_SUCCESSFUL, True)
-
-            iteration.add_event(
-                NV_DL_TRAINING_OBJECTIVE,
-                {
-                    NV_DL_TRAINING_STEP: step,
-                    NV_DL_TRAINING_OBJECTIVE_NAME: OBJECTIVE,
-                    NV_DL_TRAINING_OBJECTIVE_VALUE: loss.item(),
-                    NV_DL_MEASUREMENT_DOMAIN: "local",
-                },
+        with span_cm(NV_DL_TRAINING_ITER_BLOCK, tracer=tracer, **{NV_DL_TRAINING_STEP: step}):
+            _train_iteration(
+                tracer, model, optimizer, batches, step, first, log_interval, micro_batch_size
             )
-            if step % log_interval == 0:
-                iteration.add_event(
-                    NV_DL_TRAINING_NUMERICS,
-                    {
-                        NV_DL_TRAINING_STEP: step,
-                        NV_DL_TRAINING_LEARNING_RATE: optimizer.param_groups[0]["lr"],
-                        NV_DL_TRAINING_GLOBAL_BATCH_SIZE: micro_batch_size,
-                        NV_DL_TRAINING_CONSUMED_SAMPLES: step * micro_batch_size,
-                        NV_DL_MEASUREMENT_DOMAIN: "local",
-                    },
-                )
-        first = False
+            first = False
 
-        save_due = step % save_interval == 0 or step == iterations
-        # A new save waits for the previous write, so one is in flight at a time.
-        pending = _finalize(tracer, ckpt_dir, pending, step, block=save_due)
-        if save_due:
-            pending = _save_checkpoint(tracer, ckpt_dir, step, model, optimizer, sync=sync_save)
+            save_due = step % save_interval == 0 or step == iterations
+            # A new save waits for the previous write, so one is in flight at a time.
+            pending = _finalize(tracer, ckpt_dir, pending, step, block=save_due)
+            if save_due:
+                pending = _save_checkpoint(tracer, ckpt_dir, step, model, optimizer, sync=sync_save)
 
-        if eval_interval and step % eval_interval == 0:
-            _evaluate(tracer, model, batches, step, eval_iters)
+            if eval_interval and step % eval_interval == 0:
+                _evaluate(tracer, model, batches, step, eval_iters)
 
+    # After the last pass, so this finalize is a root of its own.
     if pending is not None and drain_at_exit:
         _finalize(tracer, ckpt_dir, pending, step, block=True)
     return step

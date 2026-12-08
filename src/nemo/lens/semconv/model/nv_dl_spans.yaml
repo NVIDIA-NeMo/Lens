@@ -83,22 +83,6 @@ groups:
   brief: In-job fault-tolerance setup.
   annotations:
     constant: NV_DL_TRAINING_STARTUP_IN_JOB_SETUP
-- id: span.nv.dl.training.startup.initialize_megatron
-  type: span
-  span_kind: internal
-  stability: development
-  brief: Distributed initialisation and parallel state.
-  note: Megatron-specific startup phase; slated to move to `nv.mlm.*`.
-  annotations:
-    constant: NV_DL_TRAINING_STARTUP_INITIALIZE_MEGATRON
-- id: span.nv.dl.training.startup.jit_fusion_options
-  type: span
-  span_kind: internal
-  stability: development
-  brief: JIT fusion setup.
-  note: Megatron-specific startup phase; slated to move to `nv.mlm.*`.
-  annotations:
-    constant: NV_DL_TRAINING_STARTUP_JIT_FUSION_OPTIONS
 - id: span.nv.dl.training.startup.model_init
   type: span
   span_kind: internal
@@ -113,14 +97,6 @@ groups:
   brief: Data loader construction.
   annotations:
     constant: NV_DL_TRAINING_STARTUP_DATALOADER
-- id: span.nv.dl.training.startup.weight_hash_check
-  type: span
-  span_kind: internal
-  stability: development
-  brief: Verifying initial weights match across ranks.
-  note: Megatron-specific startup phase; slated to move to `nv.mlm.*`.
-  annotations:
-    constant: NV_DL_TRAINING_STARTUP_WEIGHT_HASH_CHECK
 - id: span.nv.dl.training.iter_block
   type: span
   span_kind: internal

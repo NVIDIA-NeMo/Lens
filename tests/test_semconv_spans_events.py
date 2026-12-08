@@ -22,6 +22,8 @@ it reads the registry YAML directly, so it runs with or without weaver.
 
 from __future__ import annotations
 
+import ast
+import importlib
 import re
 from pathlib import Path
 
@@ -33,9 +35,9 @@ import nemo.lens.semconv.events as events
 import nemo.lens.semconv.spans as spans
 
 _MODEL_DIR = Path(attributes.__file__).parent / "model"
-_SBATCH_EXAMPLES = sorted(
-    (Path(__file__).resolve().parents[1] / "examples" / "slurm-launch").glob("*.sbatch")
-)
+_EXAMPLES_DIR = Path(__file__).resolve().parents[1] / "examples"
+_SBATCH_EXAMPLES = sorted((_EXAMPLES_DIR / "slurm-launch").glob("*.sbatch"))
+_PYTORCH_EXAMPLE = _EXAMPLES_DIR / "pytorch-training" / "train.py"
 
 
 def _groups(kind: str) -> list[tuple[dict, str]]:
@@ -126,4 +128,24 @@ def test_sbatch_examples_emit_registered_span_names(path: Path) -> None:
     unregistered = sorted(names - spans.ALL_SPANS)
     assert not unregistered, (
         f"{path.name} emits span names the model does not define: {unregistered}"
+    )
+
+
+def test_pytorch_example_imports_registered_names() -> None:
+    """CI has no torch, so the example never runs there; its semconv imports are checked here."""
+    tree = ast.parse(_PYTORCH_EXAMPLE.read_text())
+    imported = [
+        (node.module, alias.name)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("nemo.lens.semconv")
+        for alias in node.names
+    ]
+    assert imported, f"{_PYTORCH_EXAMPLE.name} imports nothing from nemo.lens.semconv"
+    missing = [
+        f"{module}.{name}"
+        for module, name in imported
+        if not hasattr(importlib.import_module(module), name)
+    ]
+    assert not missing, (
+        f"{_PYTORCH_EXAMPLE.name} imports names the model does not define: {missing}"
     )

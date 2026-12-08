@@ -190,9 +190,29 @@ def test_resume_loads_the_last_durable_checkpoint(runs, example):
     assert load.attributes[attributes.NV_DL_TRAINING_RESUME_ITERATION] == ITERATIONS
 
 
+def test_each_pass_is_an_iter_block_root_holding_its_finalize(runs):
+    for _, finished in runs:
+        by_id = {s.context.span_id: s for s in finished}
+        blocks = _named(finished, spans.NV_DL_TRAINING_ITER_BLOCK)
+        steps = [s.attributes[STEP] for s in _named(finished, spans.NV_DL_TRAINING_ITERATION)]
+        assert [s.attributes[STEP] for s in blocks] == steps
+        assert all(s.parent is None for s in blocks)
+        finalize = _named(finished, spans.NV_DL_TRAINING_CHECKPOINT_SAVE_FINALIZE)
+        in_pass = [s for s in finalize if s.parent is not None]
+        # Every pass finalizes once; only the drain at exit runs outside a pass.
+        assert len(in_pass) == len(blocks) == len(finalize) - 1
+        for span in in_pass:
+            block = by_id[span.parent.span_id]
+            assert block.name == spans.NV_DL_TRAINING_ITER_BLOCK
+            assert block.attributes[STEP] == span.attributes[STEP]
+
+
 def test_children_nest_under_their_parents(runs):
     by_id = {s.context.span_id: s for s in _all_spans(runs)}
     expected_parent = {
+        spans.NV_DL_TRAINING_ITERATION: spans.NV_DL_TRAINING_ITER_BLOCK,
+        spans.NV_DL_TRAINING_CHECKPOINT_EXPOSED_SAVE: spans.NV_DL_TRAINING_ITER_BLOCK,
+        spans.NV_DL_TRAINING_EVALUATE: spans.NV_DL_TRAINING_ITER_BLOCK,
         spans.NV_DL_TRAINING_STARTUP_MODEL_INIT: spans.NV_DL_TRAINING_STARTUP,
         spans.NV_DL_TRAINING_STARTUP_DATALOADER: spans.NV_DL_TRAINING_STARTUP,
         spans.NV_DL_TRAINING_ITERATION_FORWARD_BACKWARD: spans.NV_DL_TRAINING_ITERATION,

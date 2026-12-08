@@ -88,14 +88,11 @@ The templates are `templates/registry/python/{attributes,spans,events}.py.j2`
 ## Inventory
 
 Twelve namespaces, **137 records** across 12 files (+ `manifest.yaml`, which carries
-the registry `schema_url` and version), plus **31 spans and 3 events** in
+the registry `schema_url` and version), plus **28 spans and 3 events** in
 `nv_dl_spans.yaml`.
 
 - **Spans and events (`nv_dl_spans.yaml`)** are spelled as producers emit them
   today (Megatron and the launch scripts), verified against production traces.
-  Three startup spans (`initialize_megatron`, `jit_fusion_options`,
-  `weight_hash_check`) are Megatron-specific; their notes say so, and they are
-  slated to move to `nv.mlm.*`.
 
 - **Authored (`nv.dl.*`, `nv.gpu.*`, `slurm.*`, `inverted.*`):** no `TODO` remains.
 - **Upstream (`gen_ai.*`, `k8s.*`, `host.*`):** standard OTel names, not Lens
@@ -138,3 +135,7 @@ the registry `schema_url` and version), plus **31 spans and 3 events** in
   `num_microbatches`, with no namespace, on `nv.dl.training.iteration.forward_backward`,
   pending a namespaced name; and `nv.mcore.model.config.model_type` on
   `nv.dl.training.startup`, which belongs to the `nv.mcore.*` namespace.
+- **Framework-specific span names under `nv.dl.*`.** Megatron emits three startup
+  phases of its own as `nv.dl.training.startup.initialize_megatron`,
+  `.jit_fusion_options` and `.weight_hash_check`. They are not registered here:
+  they belong under `nv.mlm.*`, and moving them is Megatron's change.
