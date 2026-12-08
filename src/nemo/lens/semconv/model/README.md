@@ -13,7 +13,8 @@ pins the Python constant it generates via `annotations.constant`, so the emitted
 name is exact (e.g. `gen_ai.operation.name` → `GENAI_OPERATION_NAME`, which a
 mechanical `screaming_snake_case` would get wrong).
 
-Span and event names live in `nv_dl_spans.yaml` as `type: span` / `type: event`
+Span and event names live in the `*_spans.yaml` files (`nv_dl_spans.yaml`,
+`rl_spans.yaml`, `gym_spans.yaml`) as `type: span` / `type: event`
 groups (`id: span.<name>` / `id: event.<name>`), each with its own
 `annotations.constant`. Their `attributes:` are `ref`s to attributes defined in
 the attribute groups: a record lists the attributes this registry defines for that
@@ -62,7 +63,9 @@ spans.py, events.py              ← thin shims: re-export + ALL_SPANS / ALL_EVE
    | `nv.dl.*`, `nv.gpu.*`, `slurm.*`, `inverted.*` | Lens / NVIDIA | authored |
    | `nemo.*`, `wandb.*` | Lens-internal | `TODO` (intentional) |
    | `dl.*` | legacy, future undecided | `TODO` (intentional) |
-   | `rl.*`, `gym.*` | **NeMo-RL** — RL *metrics* are declared in that tree, not here | `TODO` (intentional) |
+   | `rl.*` span names and the goodput attributes they carry (`rl_spans.yaml`, `rl.yaml`) | **NeMo-RL** — recorded here as emitted; a change goes through NeMo-RL | authored from NeMo-RL's code and production traces, pending owner review |
+   | `gym.*` span names (`gym_spans.yaml`) | **NeMo-Gym** — recorded here as emitted; a change goes through NeMo-Gym | authored from NeMo-Gym's code and production traces, pending owner review |
+   | the other `rl.*`, `gym.*` attributes | **NeMo-RL** — RL *metrics* are declared in that tree, not here | `TODO` (intentional) |
    | `gen_ai.*`, `k8s.*`, `host.*` | **upstream OTel** | pointer brief only |
 
 5. **`stability: development` on every record means no compatibility promise
@@ -87,12 +90,24 @@ The templates are `templates/registry/python/{attributes,spans,events}.py.j2`
 
 ## Inventory
 
-Twelve namespaces, **128 records** across 12 files (+ `manifest.yaml`, which carries
-the registry `schema_url` and version), plus **26 spans and 2 events** in
-`nv_dl_spans.yaml`.
+Twelve namespaces, **134 records** across 12 files (+ `manifest.yaml`, which carries
+the registry `schema_url` and version), plus **118 spans and 2 events**: 26 spans
+and the 2 events in `nv_dl_spans.yaml`, 41 spans in `rl_spans.yaml` and 51 in
+`gym_spans.yaml`.
 
 - **Spans and events (`nv_dl_spans.yaml`)** are spelled as producers emit them
   today (Megatron and the launch scripts), verified against production traces.
+
+- **RL and SFT spans (`rl_spans.yaml`)** are what NeMo-RL emits for the
+  single-controller loop and for SFT v2, spelled as emitted and limited to names
+  seen in production. Leaf spans reference `rl.bucket`; umbrella spans do not, and
+  that absence is what keeps a goodput rollup from counting time twice.
+  `lens-monitor-post-training` scores goodput from these names and attributes.
+
+- **Gym spans (`gym_spans.yaml`)** are what NeMo-Gym emits, limited to names seen
+  in production. They reference no attributes yet: NeMo-Gym's span attributes
+  (`nemo.gym.*`) are not in this registry. The HTTP spans of a Gym process are
+  named by the upstream OTel instrumentors and are not recorded.
 
 - **Authored (`nv.dl.*`, `nv.gpu.*`, `slurm.*`, `inverted.*`):** no `TODO` remains.
 - **Upstream (`gen_ai.*`, `k8s.*`, `host.*`):** standard OTel names, not Lens
@@ -102,7 +117,10 @@ the registry `schema_url` and version), plus **26 spans and 2 events** in
   records):** the correct outcome, not unfinished. `dl.*` is legacy; `rl.*`/`gym.*`
   are NeMo-RL's; `nemo.*`/`wandb.*` are Lens-internal. **Do not guess a brief** —
   blank signals they need an owner decision. These still carry a placeholder
-  `type: string`; settle the type when the brief is written.
+  `type: string`; settle the type when the brief is written. The six `rl.*`
+  goodput attributes (`rl.bucket`, `rl.efficiency.category`, `rl.iteration`,
+  `rl.weight_version`, `rl.rollout.attempt`, `rl.target_step`) are not in this
+  count: they are typed and authored, because a consumer reads them.
 
 ## Notes for the next reader
 

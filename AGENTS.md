@@ -221,7 +221,7 @@ Time-series numbers never go on spans. Attribute *names* are imported from
 `nemo.lens.semconv` (`nv.dl.*`, `nv.gpu.*`, `dl.*`, `rl.*`, `gym.*`, `nemo.*`,
 `slurm.*`, `wandb.*`, `inverted.*`, plus upstream `k8s.*`, `gen_ai.*`, `host.*`).
 Span and event *names* come from `nemo.lens.semconv.spans` and
-`nemo.lens.semconv.events` (`nv.dl.*`), never from string literals.
+`nemo.lens.semconv.events` (`nv.dl.*`, `rl.*`, `gym.*`), never from string literals.
 The constants are **generated** from `semconv/model/`: add or change a name there
 and regenerate (`semconv/model/README.md`) — never inline a string, and never
 hand-edit `semconv/attributes.py` (a shim) or `semconv/_generated/`. Metric
