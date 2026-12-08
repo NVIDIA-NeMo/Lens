@@ -40,11 +40,8 @@ NV_DL_TRAINING_STARTUP_ARG_PARSE = "nv.dl.training.startup.arg_parse"
 NV_DL_TRAINING_STARTUP_DATALOADER = "nv.dl.training.startup.dataloader"
 NV_DL_TRAINING_STARTUP_IMPORTS = "nv.dl.training.startup.imports"
 NV_DL_TRAINING_STARTUP_IN_JOB_SETUP = "nv.dl.training.startup.in_job_setup"
-NV_DL_TRAINING_STARTUP_INITIALIZE_MEGATRON = "nv.dl.training.startup.initialize_megatron"
-NV_DL_TRAINING_STARTUP_JIT_FUSION_OPTIONS = "nv.dl.training.startup.jit_fusion_options"
 NV_DL_TRAINING_STARTUP_MODEL_INIT = "nv.dl.training.startup.model_init"
 NV_DL_TRAINING_STARTUP_PYTHON = "nv.dl.training.startup.python"
-NV_DL_TRAINING_STARTUP_WEIGHT_HASH_CHECK = "nv.dl.training.startup.weight_hash_check"
 
 ALL_SPANS: frozenset[str] = frozenset({
     "nv.dl.launch",
@@ -73,9 +70,6 @@ ALL_SPANS: frozenset[str] = frozenset({
     "nv.dl.training.startup.dataloader",
     "nv.dl.training.startup.imports",
     "nv.dl.training.startup.in_job_setup",
-    "nv.dl.training.startup.initialize_megatron",
-    "nv.dl.training.startup.jit_fusion_options",
     "nv.dl.training.startup.model_init",
     "nv.dl.training.startup.python",
-    "nv.dl.training.startup.weight_hash_check",
 })
