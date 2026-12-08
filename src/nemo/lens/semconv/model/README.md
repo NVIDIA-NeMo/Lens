@@ -16,7 +16,9 @@ mechanical `screaming_snake_case` would get wrong).
 Span and event names live in `nv_dl_spans.yaml` as `type: span` / `type: event`
 groups (`id: span.<name>` / `id: event.<name>`), each with its own
 `annotations.constant`. Their `attributes:` are `ref`s to attributes defined in
-the attribute groups, so a span can only carry names this registry defines.
+the attribute groups: a record lists the attributes this registry defines for that
+span or event. Producers may set others the registry does not define (see
+"Deliberately deferred" below).
 They generate into separate modules (`nemo.lens.semconv.spans`,
 `nemo.lens.semconv.events`), not into the `nemo.lens.semconv` star-export.
 
@@ -118,8 +120,21 @@ the registry `schema_url` and version), plus **31 spans and 3 events** in
 ## Deliberately deferred
 
 - **Spelling conflicts.** Lens spells some names one way, the standalone registry
-  or Megatron another (`micro_batch_size` vs `microbatch_size`, `train_iters` vs
-  `train_iterations`, `nv.nvrx.ckpt.*`
-  vs `nv.nvrx.checkpoint.*`). The registry records **Lens's current spelling**;
-  choosing the winner is an owner conversation held against these files. Resolving
-  one is a rename — see rule 3.
+  or Megatron another: `micro_batch_size` vs `microbatch_size`, `train_iters` vs
+  `train_iterations`, `nv.dl.training.iter_block` vs `loop_pass`, the
+  `nv.dl.training.evaluate.step` span and `evaluate.iteration` attribute (swapped in
+  the standalone registry), `nv.dl.training.evaluate.iteration_count` vs
+  `evaluate.step_count`, and `nv.nvrx.ckpt.*` vs `nv.nvrx.checkpoint.*`. The
+  registry records **Lens's current spelling**; choosing the winner is an owner
+  conversation held against these files. Resolving one is a rename — see rule 3.
+- **Requirement levels.** For records both registries define, Lens sets a level
+  from what producers emit, so six differ from the standalone registry:
+  `gpu_sniff.tag` on both sniff spans (required here, opt-in there),
+  `iteration.skipped` on `iteration` and `optimizer.update_successful` on
+  `optimizer_step` (required here, recommended there), and
+  `measurement.domain` and `loss_scale` on the `numerics` event (recommended here,
+  required and conditionally required there).
+- **Attributes producers set that this registry does not define.** Megatron sets
+  `num_microbatches`, with no namespace, on `nv.dl.training.iteration.forward_backward`,
+  pending a namespaced name; and `nv.mcore.model.config.model_type` on
+  `nv.dl.training.startup`, which belongs to the `nv.mcore.*` namespace.

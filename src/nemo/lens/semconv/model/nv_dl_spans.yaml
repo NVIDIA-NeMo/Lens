@@ -247,7 +247,7 @@ groups:
   brief: One evaluation pass.
   attributes:
   - ref: nv.dl.training.step
-    requirement_level: recommended
+    requirement_level: required
   - ref: nv.dl.training.evaluate.iteration_count
     requirement_level: recommended
   annotations:

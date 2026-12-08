@@ -165,9 +165,11 @@ groups:
     stability: development
     brief: The phase of the model's training campaign this job belongs to.
     note: >-
-      Set by the job script as a resource attribute. Separates RL from pretraining
-      without inferring it from the job name.
-    examples: ['pre-train', 'mid-train', 'sft', 'distillation', 'rl']
+      A resource attribute that separates the stages of a model's training campaign
+      without inferring them from the job or service name. NeMo-RL sets it on every
+      process from the algorithm: `SFT` for `sft` and `sft_v2`, `RM` for `rm`, and `RL`
+      for everything else, including DPO. Pretraining jobs do not set it yet.
+    examples: ['RL', 'SFT', 'RM']
     annotations:
       constant: NV_DL_CAMPAIGN_STAGE
   - id: nv.dl.launch.nnodes.active
