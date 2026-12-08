@@ -22,6 +22,7 @@ it reads the registry YAML directly, so it runs with or without weaver.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -32,6 +33,9 @@ import nemo.lens.semconv.events as events
 import nemo.lens.semconv.spans as spans
 
 _MODEL_DIR = Path(attributes.__file__).parent / "model"
+_SBATCH_EXAMPLES = sorted(
+    (Path(__file__).resolve().parents[1] / "examples" / "slurm-launch").glob("*.sbatch")
+)
 
 
 def _groups(kind: str) -> list[tuple[dict, str]]:
@@ -105,3 +109,21 @@ def test_no_duplicate_wire_names() -> None:
     names = [_wire_name(g) for kind in ("span", "event") for g, _ in _groups(kind)]
     dups = sorted({n for n in names if names.count(n) > 1})
     assert not dups, f"duplicate span/event names across model/: {dups}"
+
+
+@pytest.mark.parametrize("path", _SBATCH_EXAMPLES, ids=lambda p: p.name)
+def test_sbatch_examples_emit_registered_span_names(path: Path) -> None:
+    """Shell cannot import the constants, so the ``--span`` literals are checked here."""
+    # --span NAME,START,END[,PARENT]
+    specs = re.findall(r"--span\s+(\S+)", path.read_text())
+    assert specs, f"{path.name} passes no --span to nemo-lens emit-spans"
+    names = set()
+    for spec in specs:
+        fields = spec.split(",")
+        names.add(fields[0])
+        if len(fields) > 3:
+            names.add(fields[3])
+    unregistered = sorted(names - spans.ALL_SPANS)
+    assert not unregistered, (
+        f"{path.name} emits span names the model does not define: {unregistered}"
+    )

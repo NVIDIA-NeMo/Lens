@@ -31,15 +31,18 @@ _IMPORTS_STARTED = time.time()
 
 def _import_runtime_dependencies():
     context_module = import_module("opentelemetry.context")
+    trace_module = import_module("opentelemetry.trace")
     lens_module = import_module("nemo.lens")
     span_utilities_module = import_module("nemo.lens.span_utilities")
     spans_module = import_module("nemo.lens.semconv.spans")
     return (
         context_module.Context,
+        trace_module.set_span_in_context,
         lens_module.NemoLensConfig,
         lens_module.setup_telemetry,
         span_utilities_module.emit_span,
         span_utilities_module.linux_process_create_time,
+        spans_module.NV_DL_TRAINING_STARTUP,
         spans_module.NV_DL_TRAINING_STARTUP_PYTHON,
         spans_module.NV_DL_TRAINING_STARTUP_IMPORTS,
     )
@@ -47,11 +50,13 @@ def _import_runtime_dependencies():
 
 (
     Context,
+    set_span_in_context,
     NemoLensConfig,
     setup_telemetry,
     emit_span,
     linux_process_create_time,
     STARTUP_SPAN,
+    PYTHON_SPAN,
     IMPORTS_SPAN,
 ) = _import_runtime_dependencies()
 
@@ -75,11 +80,13 @@ def main():
     tracer = handle.tracer
 
     try:
+        startup = emit_span(tracer, STARTUP_SPAN, created, _IMPORTS_FINISHED, context=Context())
+        parent = set_span_in_context(startup, Context())
         for name, a, b in (
-            (STARTUP_SPAN, created, _IMPORTS_STARTED),
+            (PYTHON_SPAN, created, _IMPORTS_STARTED),
             (IMPORTS_SPAN, _IMPORTS_STARTED, _IMPORTS_FINISHED),
         ):
-            emit_span(tracer, name, a, b, context=Context())
+            emit_span(tracer, name, a, b, context=parent)
     finally:
         handle.shutdown()
 

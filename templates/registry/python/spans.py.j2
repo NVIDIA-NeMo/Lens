@@ -14,12 +14,12 @@
 ``semconv/spans.py`` re-exports these. Edit the model, not this file.
 """
 {% for s in ctx | sort(attribute="id") %}
-{{ s.annotations.constant }} = "{{ s.id | replace("span.", "") }}"
+{{ s.annotations.constant }} = "{{ s.id[5:] }}"
 {%- endfor %}
 
 ALL_SPANS: frozenset[str] = frozenset({
 {%- for s in ctx | sort(attribute="id") %}
-    "{{ s.id | replace("span.", "") }}",
+    "{{ s.id[5:] }}",
 {%- endfor %}
 })
 {{ "\n" if false }}

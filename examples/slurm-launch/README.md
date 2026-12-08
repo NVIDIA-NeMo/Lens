@@ -26,8 +26,9 @@ The launch pattern is:
    with `nemo-lens emit-spans`, runs the workload, then gives the collector a
    short drain window before terminating it.
 
-The mock workload emits `nv.dl.training.startup.python` and
-`nv.dl.training.startup.imports` spans, named from `nemo.lens.semconv.spans`.
+The mock workload emits an `nv.dl.training.startup` span with
+`nv.dl.training.startup.python` and `nv.dl.training.startup.imports` under it,
+named from `nemo.lens.semconv.spans`.
 They stand in for training-process costs;
 NVRx-specific startup spans should be emitted by NVRx itself.
 
