@@ -189,9 +189,9 @@ groups:
   # at startup and on an interval; these attributes tag its per-run measurement
   # event, not a long-lived span. Parked under nv.dl.* (neutral) rather than
   # nv.nvrx.* so fault-tolerance can consume it without importing the trainer's
-  # vocabulary. The sniff-test spans and measurement event are emitted by
-  # Megatron; the workload-shape attributes below say which benchmark
-  # configuration a measurement came from.
+  # vocabulary. The sniff-test spans/events themselves are consumer-emitted
+  # (Megatron) and modeled in the nv-training-semconv registry, not here, so
+  # Lens defines just these four.
   - id: nv.dl.resiliency.gpu_sniff.benchmark
     type: string
     stability: development
@@ -224,62 +224,6 @@ groups:
     examples: ['before training', 'iteration    1000']
     annotations:
       constant: NV_DL_RESILIENCY_GPU_SNIFF_TAG
-  - id: nv.dl.resiliency.gpu_sniff.gemm.m
-    type: int
-    stability: development
-    brief: GEMM M dimension of the benchmarked matmul.
-    annotations:
-      constant: NV_DL_RESILIENCY_GPU_SNIFF_GEMM_M
-  - id: nv.dl.resiliency.gpu_sniff.gemm.n
-    type: int
-    stability: development
-    brief: GEMM N dimension of the benchmarked matmul.
-    annotations:
-      constant: NV_DL_RESILIENCY_GPU_SNIFF_GEMM_N
-  - id: nv.dl.resiliency.gpu_sniff.gemm.k
-    type: int
-    stability: development
-    brief: GEMM K dimension of the benchmarked matmul.
-    annotations:
-      constant: NV_DL_RESILIENCY_GPU_SNIFF_GEMM_K
-  - id: nv.dl.resiliency.gpu_sniff.gemm.dtype
-    type: string
-    stability: development
-    brief: Data type of the benchmarked matmul.
-    examples: ['bf16']
-    annotations:
-      constant: NV_DL_RESILIENCY_GPU_SNIFF_GEMM_DTYPE
-  - id: nv.dl.resiliency.gpu_sniff.gemm.label
-    type: string
-    stability: development
-    brief: Human-readable name of the benchmarked matmul shape.
-    examples: ['up-proj/fc1', 'down-proj/fc2']
-    annotations:
-      constant: NV_DL_RESILIENCY_GPU_SNIFF_GEMM_LABEL
-  - id: nv.dl.resiliency.gpu_sniff.message_size
-    type: int
-    stability: development
-    brief: Message size of a communication benchmark.
-    annotations:
-      constant: NV_DL_RESILIENCY_GPU_SNIFF_MESSAGE_SIZE
-  - id: nv.dl.resiliency.gpu_sniff.group_size
-    type: int
-    stability: development
-    brief: Number of ranks taking part in a communication benchmark.
-    annotations:
-      constant: NV_DL_RESILIENCY_GPU_SNIFF_GROUP_SIZE
-  - id: nv.dl.resiliency.gpu_sniff.peer_stride
-    type: int
-    stability: development
-    brief: Rank distance to the peer in a send/recv benchmark.
-    annotations:
-      constant: NV_DL_RESILIENCY_GPU_SNIFF_PEER_STRIDE
-  - id: nv.dl.resiliency.gpu_sniff.peer_rank
-    type: int
-    stability: development
-    brief: The peer rank in a send/recv benchmark.
-    annotations:
-      constant: NV_DL_RESILIENCY_GPU_SNIFF_PEER_RANK
 
   # Per-span and per-event training attributes, carried on the spans and events
   # Megatron emits. lens-monitor reads several of them to number iterations and

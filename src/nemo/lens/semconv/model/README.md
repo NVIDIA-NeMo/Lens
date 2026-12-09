@@ -87,8 +87,8 @@ The templates are `templates/registry/python/{attributes,spans,events}.py.j2`
 
 ## Inventory
 
-Twelve namespaces, **137 records** across 12 files (+ `manifest.yaml`, which carries
-the registry `schema_url` and version), plus **28 spans and 3 events** in
+Twelve namespaces, **128 records** across 12 files (+ `manifest.yaml`, which carries
+the registry `schema_url` and version), plus **26 spans and 2 events** in
 `nv_dl_spans.yaml`.
 
 - **Spans and events (`nv_dl_spans.yaml`)** are spelled as producers emit them
@@ -125,8 +125,7 @@ the registry `schema_url` and version), plus **28 spans and 3 events** in
   registry records **Lens's current spelling**; choosing the winner is an owner
   conversation held against these files. Resolving one is a rename — see rule 3.
 - **Requirement levels.** For records both registries define, Lens sets a level
-  from what producers emit, so six differ from the standalone registry:
-  `gpu_sniff.tag` on both sniff spans (required here, opt-in there),
+  from what producers emit, so four differ from the standalone registry:
   `iteration.skipped` on `iteration` and `optimizer.update_successful` on
   `optimizer_step` (required here, recommended there), and
   `measurement.domain` and `loss_scale` on the `numerics` event (recommended here,
@@ -139,3 +138,8 @@ the registry `schema_url` and version), plus **28 spans and 3 events** in
   phases of its own as `nv.dl.training.startup.initialize_megatron`,
   `.jit_fusion_options` and `.weight_hash_check`. They are not registered here:
   they belong under `nv.mlm.*`, and moving them is Megatron's change.
+- **GPU sniff-test spans and event.** Megatron emits
+  `nv.dl.resiliency.gpu_sniff.startup`, `.periodic` and the
+  `nv.dl.resiliency.gpu_sniff.measurement` event, but no other framework has a
+  sniff test, so they are not registered here, and neither are the event's
+  workload-shape attributes. Lens keeps the four `gpu_sniff.*` attributes from #85.

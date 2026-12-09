@@ -14,12 +14,10 @@
 ``semconv/events.py`` re-exports these. Edit the model, not this file.
 """
 
-NV_DL_RESILIENCY_GPU_SNIFF_MEASUREMENT = "nv.dl.resiliency.gpu_sniff.measurement"
 NV_DL_TRAINING_NUMERICS = "nv.dl.training.numerics"
 NV_DL_TRAINING_OBJECTIVE = "nv.dl.training.objective"
 
 ALL_EVENTS: frozenset[str] = frozenset({
-    "nv.dl.resiliency.gpu_sniff.measurement",
     "nv.dl.training.numerics",
     "nv.dl.training.objective",
 })

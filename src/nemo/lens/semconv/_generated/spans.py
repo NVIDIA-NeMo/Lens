@@ -20,8 +20,6 @@ NV_DL_LAUNCH_CONTAINER_LOAD = "nv.dl.launch.container_load"
 NV_DL_LAUNCH_SBATCH_SCRIPT = "nv.dl.launch.sbatch_script"
 NV_DL_LAUNCH_SCHEDULER_DELAY = "nv.dl.launch.scheduler_delay"
 NV_DL_LAUNCH_WORKLOAD_STEP_START = "nv.dl.launch.workload_step_start"
-NV_DL_RESILIENCY_GPU_SNIFF_PERIODIC = "nv.dl.resiliency.gpu_sniff.periodic"
-NV_DL_RESILIENCY_GPU_SNIFF_STARTUP = "nv.dl.resiliency.gpu_sniff.startup"
 NV_DL_TRAINING_CHECKPOINT_EXPOSED_SAVE = "nv.dl.training.checkpoint.exposed_save"
 NV_DL_TRAINING_CHECKPOINT_LOAD = "nv.dl.training.checkpoint.load"
 NV_DL_TRAINING_CHECKPOINT_LOAD_IO_READ = "nv.dl.training.checkpoint.load.io_read"
@@ -50,8 +48,6 @@ ALL_SPANS: frozenset[str] = frozenset({
     "nv.dl.launch.sbatch_script",
     "nv.dl.launch.scheduler_delay",
     "nv.dl.launch.workload_step_start",
-    "nv.dl.resiliency.gpu_sniff.periodic",
-    "nv.dl.resiliency.gpu_sniff.startup",
     "nv.dl.training.checkpoint.exposed_save",
     "nv.dl.training.checkpoint.load",
     "nv.dl.training.checkpoint.load.io_read",
