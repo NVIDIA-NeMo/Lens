@@ -60,6 +60,39 @@ interval, add a helper below the marker at the bottom of the shim, name the span
 that one prefix in the shim. A name that should be shared across trainers belongs in the
 registry instead: `src/nemo/lens/semconv/model/README.md` in the Lens repo.
 
+## Timers the map does not list
+
+A codebase can time things OneLogger has no callback for: a subclass or a fork adds
+`on_<name>_start` / `on_<name>_end`, or the code calls the timer directly
+(`_on_start("<name>")`, `timer.start("<name>")`). `find_onelogger_calls.py` lists these
+under `UNMAPPED TIMERS` when they are called on an object that also receives mapped
+callbacks. They are handled like a gap, with one more question first: is the phase
+specific to this codebase, or would other trainers have it too?
+
+**Specific to this codebase: a private span.** Name it `nv.<namespace>.<what>`, write its
+helper below the marker in the shim, and put it in the `DETAIL` group. What that means:
+
+- The span is exported and shows up in the traces. lens-monitor and the goodput
+  dashboards match on registry names, so they do not use it.
+- `DETAIL` is in the `profiling` preset only. `<PREFIX>_SPAN_GROUPS` is a comma-separated
+  list of presets and group names, so `default,<namespace>.detail` adds the private spans
+  without turning on the per-iteration ones. Checked on 2026-12-09 with the example shim:
+  `default,example.detail` enables `job`, `ckpt`, `eval` and `detail`, not `train`.
+- A private span the user wants always on can go in the `JOB` group instead. Every user
+  of the codebase then exports it under `default`, so do this only on the user's ask.
+
+**Shared across trainers: the registry.** The span is added to the Lens repo's
+`src/nemo/lens/semconv/model/` and the constants are regenerated (`model/README.md`
+there), then `onelogger_span_map.json` gets a row that names the new constant and a shim
+helper. That is a Lens pull request of its own. Until it merges the name does not exist,
+so the migration uses a private span, and the helper switches to the registry constant
+afterwards.
+
+**Timed in another process.** A launcher or a submit script is not the trainer process.
+Telemetry is set up per process, so the trainer's `setup()` does not cover it, and the
+shim's `setup()` reports a process with no rank as rank 0 of 1, which collides with the
+real rank 0. Ask the user before instrumenting such a process.
+
 ## Derived
 
 **`app_run`.** There is no run-long trainer span by design: a span is exported when it

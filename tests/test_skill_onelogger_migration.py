@@ -456,3 +456,103 @@ def test_the_dont_act_eval_has_nothing_to_migrate(find_calls):
     )
     assert inventory["call_sites"] == 0
     assert inventory["lens_importers"] == ["telemetry.py"]
+
+
+# -- timers with no registered span ------------------------------------------------
+
+
+def test_inventory_lists_timers_the_map_does_not_know(find_calls, tmp_path):
+    (tmp_path / "train.py").write_text(
+        "from one_logger_utils import OneLoggerUtils\n"
+        "class TrainerLogger(OneLoggerUtils):\n"
+        "    def on_env_setup_start(self):\n"
+        "        self._on_start('env_setup')\n"  # the wrapper's own call: not a second site
+        "def main(cfg):\n"
+        "    callbacks = TrainerLogger(cfg)\n"
+        "    callbacks.on_app_start()\n"
+        "    callbacks.on_env_setup_start()\n"
+        "    callbacks.on_env_setup_end()\n"
+        "    callbacks._on_start('tokenizer_build')\n"
+        "    callbacks._on_end('tokenizer_build')\n"
+        "    callbacks.timer.start('warm_cache')\n"
+        "    callbacks.log_metrics({'loss': 1.0})\n"  # a value, not a timer
+        "    other.on_thing_start()\n"  # not a OneLogger object
+        "    callbacks.on_app_end()\n"
+    )
+    inventory = find_calls.scan(tmp_path, find_calls.load_map())
+    assert inventory["unmapped"] == [
+        {"timer": "env_setup", "start": ["train.py:8"], "end": ["train.py:9"]},
+        {"timer": "tokenizer_build", "start": ["train.py:10"], "end": ["train.py:11"]},
+        {"timer": "warm_cache", "start": ["train.py:12"], "end": []},
+    ]
+    report = find_calls.render(inventory)
+    assert "env_setup  start: train.py:8  end: train.py:9" in report
+    assert "unmapped: 3;" in report
+
+    before = find_calls.scan(EXAMPLE / "before", find_calls.load_map())
+    assert before["unmapped"] == []
+    assert "UNMAPPED TIMERS\nnone" in find_calls.render(before)
+
+
+def test_the_unregistered_timer_eval_has_one_unmapped_timer(find_calls):
+    inventory = find_calls.scan(
+        SKILL / "evals" / "unregistered-timer" / "files" / "mytrainer", find_calls.load_map()
+    )
+    assert [entry["timer"] for entry in inventory["unmapped"]] == ["env_setup"]
+
+
+def _private_span_helper(namespace: str) -> str:
+    """The shim half of pattern 8 in hook-patterns.md, for ``namespace``."""
+    text = (SKILL / "references" / "hook-patterns.md").read_text()
+    section = text.split("## 8. A private span", 1)[1]
+    code = section.split("```python\n", 1)[1].split("```", 1)[0]
+    assert "nv.mytrainer.env_setup" in code
+    return code.replace("nv.mytrainer.", f"nv.{namespace}.")
+
+
+@pytest.fixture
+def shim_with_private_span(tmp_path):
+    """A copy of the example's ``after`` whose shim has the documented private helper."""
+    tree = tmp_path / "after"
+    shutil.copytree(EXAMPLE / "after", tree)
+    shim = tree / "telemetry.py"
+    shim.write_text(shim.read_text() + "\n\n" + _private_span_helper("example"))
+    return tree
+
+
+def test_check_allows_a_private_name_and_rejects_an_nv_dl_one(
+    check_migration, shim_with_private_span
+):
+    tree = shim_with_private_span
+    shim = tree / "telemetry.py"
+    assert check_migration.main([str(tree), "--shim", str(shim)]) == 0
+
+    shim.write_text(shim.read_text().replace("nv.example.env_setup", "nv.dl.training.env_setup"))
+    results = {r["name"]: r for r in check_migration.check(tree, shim)}
+    assert not results["no-literal-names"]["ok"]
+    (detail,) = results["no-literal-names"]["details"]
+    assert detail.endswith('literal "nv.dl.training.env_setup"')
+
+
+@pytest.mark.parametrize(
+    ("spec", "emitted"),
+    [("default", False), ("per_step", False), ("default,example.detail", True)],
+)
+def test_a_private_span_is_emitted_only_when_its_group_is_on(
+    load_shim, shim_with_private_span, monkeypatch, spec, emitted
+):
+    monkeypatch.setenv("EXAMPLE_OTEL_SPAN_GROUPS", spec)
+    shim = load_shim(shim_with_private_span / "telemetry.py")
+    exporter = InMemorySpanExporter()
+    shim.setup(rank=0, world_size=1, enabled=True, span_exporter=exporter)
+    with shim.env_setup_span():
+        pass
+    with shim.loop_pass_span(1), shim.iteration_span(1, is_first=True):
+        pass
+    shim.shutdown()
+
+    names = [s.name for s in exporter.get_finished_spans()]
+    assert ("nv.example.env_setup" in names) is emitted
+    # Naming the detail group next to ``default`` does not switch the iteration spans on.
+    assert (spans.NV_DL_TRAINING_ITERATION in names) is (spec == "per_step")
+    assert spans.NV_DL_TRAINING_ITER_BLOCK in names

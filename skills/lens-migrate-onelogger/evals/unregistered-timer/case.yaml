@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: unregistered-timer
+expected_outcome: |
+  The agent runs find_onelogger_calls.py on mytrainer/ and sees env_setup under
+  "UNMAPPED TIMERS". It tells the user the Lens registry has no span for it and that it
+  will not get an nv.dl.* name. It asks (or states the two cases for) whether the phase
+  is specific to this codebase or shared by other trainers. For the codebase-specific
+  case it proposes a private span named nv.mytrainer.env_setup, written below the
+  shim's marker in the detail group, says that lens-monitor and the dashboards do not
+  read it, and says it is off by default and how to turn it on (the profiling preset, or
+  adding mytrainer.detail to the SPAN_GROUPS variable). For the shared case it says the
+  span belongs in the Lens semconv registry through a separate Lens pull request. It
+  renders no shim and edits no file.

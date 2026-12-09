@@ -169,6 +169,42 @@ callback methods and every pair is `split`. Pattern 2 works there, but a span op
 one callback and closed in another misses work the framework does outside the two hooks.
 Stop and ask the user before migrating this shape; say which pairs are affected.
 
+## 8. A private span (a timer with no registered name)
+
+Only after the user agreed to it in Step 2. The helper goes below the marker at the
+bottom of the shim; the name is the package's own, never `nv.dl.*`:
+
+```python
+# in the shim, below the "Package-specific helpers" marker
+_SPAN_ENV_SETUP = "nv.mytrainer.env_setup"
+
+
+@contextmanager
+def env_setup_span() -> Iterator[Any]:
+    """The launcher's environment setup. Private to this package."""
+    if not is_enabled(DETAIL):
+        yield None
+        return
+    with _managed_span(DETAIL, _SPAN_ENV_SETUP) as span:
+        yield span
+```
+
+```python
+# in the training code
+with telemetry.env_setup_span():
+    callbacks.on_env_setup_start()
+    prepare_environment()
+    callbacks.on_env_setup_end()
+```
+
+- Write the name as one plain string that starts with `nv.<namespace>.`, where
+  `<namespace>` is the shim's `NAMESPACE`. `check_migration.py` allows exactly that
+  prefix in the shim and fails on any other `nv.*` literal.
+- Check the group first, as every generated helper does, so a disabled group costs one
+  set lookup.
+- The span appears only when its group is on: `<PREFIX>_SPAN_GROUPS=profiling`, or
+  `default,<namespace>.detail` to leave the per-iteration spans off.
+
 ## Never
 
 - **Never type a span or attribute name.** Call a shim helper. A typed name drifts from
