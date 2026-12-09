@@ -31,6 +31,10 @@ namespace and the environment prefix end up in every launch script.
 - `on_optimizer_init_*` and `on_data_loading_*` have **no** span. Their time is inside
   `startup` and `iteration`. No name is invented for them: lens-monitor and the
   dashboards read registered names only, so an invented one is exported and never used.
+- A timer with no registered span (a gap, or a callback the codebase added itself) gets
+  either no span or a private `nv.<NAMESPACE>.<what>` span in the shim's `detail` group.
+  A name that every trainer would need is proposed for the Lens registry instead. The
+  table in Step 2 decides which.
 - `on_save_checkpoint_success` → `nv.dl.training.checkpoint.save.finalize` carrying
   `nv.dl.training.checkpoint.last_iteration_step`. lens-monitor needs it to credit a
   checkpoint as durable.
@@ -87,6 +91,7 @@ Decide from its output:
 | `frameworks:` includes `lightning` or `transformers`, and the rows are `split` across callback methods | Read "Framework callbacks" in `references/hook-patterns.md`, tell the user which pairs are affected, and ask before going on. |
 | `UNPAIRED` lists a site | Read that site. The other half is often in a signal handler or a base class. Report it; do not guess a span boundary, because a span closed in the wrong place records a duration that looks valid and is not. |
 | `variant: cosmos` | Read "Cosmos variant" in `references/mapping-notes.md` before Step 2. |
+| `UNMAPPED TIMERS` lists a timer | The codebase times something the map does not know. Carry each one into Step 2 and decide it with "Timers without a registered span"; do not drop it silently, because the user loses that interval without being told. |
 | None of the above | Continue with Step 2. |
 
 ### Step 2 — Propose the hook map
@@ -96,8 +101,36 @@ Show the user, before editing anything:
 1. the inventory table, with the helper that goes at each row;
 2. the rows with `gap` or `derived`, each with the one-line reason from
    `references/mapping-notes.md`;
-3. the config keys that become resource attributes, and the ones that are not carried;
-4. `<NAMESPACE>`, `<ENV_PREFIX>` and `<SHIM_PATH>`.
+3. every timer under `UNMAPPED TIMERS`, with the question and the proposal from
+   "Timers without a registered span" below;
+4. the config keys that become resource attributes, and the ones that are not carried;
+5. `<NAMESPACE>`, `<ENV_PREFIX>` and `<SHIM_PATH>`.
+
+#### Timers without a registered span
+
+This covers the `gap` rows and every timer under `UNMAPPED TIMERS`. Ask the user one
+question per timer: "Would another trainer have this same phase, or is it specific to
+this codebase?" Then:
+
+| The timer is | Do |
+|---|---|
+| A `gap` row, and the user does not ask for the interval | No span. List it under "Not migrated" with where its time is now. |
+| Specific to this codebase, or the user wants the interval now | A private span: name `nv.<NAMESPACE>.<what>`, helper below the marker at the bottom of the shim, in the `DETAIL` group. Code: "A private span" in `references/hook-patterns.md`. |
+| A phase other trainers have too | Tell the user it belongs in the Lens registry: a span in `src/nemo/lens/semconv/model/` of the Lens repo, then a row in `references/onelogger_span_map.json`. That is a separate Lens pull request, not part of this migration. Until it merges, use the row above. |
+| Timed in another process than the trainer (a launcher, a submit script) | Stop on this timer and ask the user. That process needs its own `telemetry.setup()` call and is not a rank, and this shim's `setup()` would report it as rank 0. |
+
+Never give such a timer an `nv.dl.*` name: lens-monitor and the dashboards read
+registered names only, and `check_migration.py` rejects an `nv.dl.` literal in the shim.
+
+Tell the user what a private span costs before they agree:
+
+- It is in the traces, and nothing that reads registry names (lens-monitor, the goodput
+  dashboards) uses it.
+- It is off by default. `DETAIL` is in the `profiling` preset only. To get it without the
+  per-iteration spans, name the group next to a preset:
+  `<ENV_PREFIX>_SPAN_GROUPS=default,<NAMESPACE>.detail`.
+- Put it in the `JOB` group instead only when the user asks for it to be always on:
+  every user of the codebase then exports that span under `default`.
 
 ### Confirm before editing
 
@@ -138,6 +171,7 @@ inventory rows:
 | `save_checkpoint_success` | `telemetry.note_checkpoint_durable(step)` on the next line; `telemetry.checkpoint_finalize(step)` once per loop pass, after the save block |
 | `validation_loop`, `validation_iterations` | `with telemetry.evaluate_span(step):` and `with telemetry.evaluate_step_span():` around the pairs |
 | `gap` rows | No edit |
+| A private span agreed in Step 2 | Write its helper below the shim's marker, then `with telemetry.<helper>():` around the pair, or `begin`/`end` when the pair is `split` |
 | pairing `split` | `telemetry.begin(telemetry.<helper>, ...)` before the start callback and `telemetry.end(telemetry.<helper>)` after the end callback |
 
 The rules, each with its reason:
@@ -229,7 +263,9 @@ number of optimizer steps the run made; `checkpoint.save` equals the number of s
 every name starts with `nv.dl.` or `nv.<NAMESPACE>.`; and every span the hook map
 promised is present. A span that is missing means its hook never ran in this short run,
 or is not wrapped: make the save and evaluation intervals small enough to fire before
-concluding the latter.
+concluding the latter. When the hook map has a private span, run the third command with
+`<ENV_PREFIX>_SPAN_GROUPS=profiling`: the `DETAIL` group is off under `per_step`, so the
+span would be absent for that reason alone.
 
 ## Output
 
@@ -244,6 +280,10 @@ Shim: <SHIM_PATH> · namespace `<NAMESPACE>` · env prefix `<ENV_PREFIX>`
 | OneLogger timer | Match | Call site | Lens span | Helper |
 |---|---|---|---|---|
 
+### Private spans
+| OneLogger timer | Span name | Group | Helper | How to enable |
+|---|---|---|---|---|
+
 ### Not migrated
 | OneLogger timer or config key | Why | Where its time or value is now |
 |---|---|---|
@@ -252,7 +292,7 @@ Shim: <SHIM_PATH> · namespace `<NAMESPACE>` · env prefix `<ENV_PREFIX>`
 | Check | Result |
 |---|---|
 | check_migration.py | PASS / FAIL (which checks) |
-| Review checklist | N/13 PASS |
+| Review checklist | N/14 PASS |
 | Shim loads without Lens | PASS / FAIL / not run |
 | Run with telemetry off | unchanged / changed / not run |
 | Console-exporter run | span counts match / mismatch / not run |
@@ -293,6 +333,15 @@ Agent answers from Answer-First Facts: none. The timer is a gap; its time is ins
 `nv.dl.training.startup.model_init` when the optimizer is built with the model, else
 inside `nv.dl.training.startup`. It runs nothing and suggests no new name.
 
+**Example 4 — a timer the codebase added itself**
+
+User: "we also time the env setup with our own on_env_setup_start/end, which span is that?"
+Agent runs Step 1 → `UNMAPPED TIMERS` lists `env_setup`. It answers that the registry
+has no span for it, asks whether other trainers have the same phase, and proposes
+`nv.mytrainer.env_setup` in the `detail` group, enabled with
+`MYTRAINER_OTEL_SPAN_GROUPS=default,mytrainer.detail`. It says the dashboards will not
+read it. It suggests no `nv.dl.*` name and edits nothing until the user answers.
+
 ## Troubleshooting
 
 | Error text (exact) | Cause | Next step |
@@ -307,6 +356,7 @@ inside `nv.dl.training.startup`. It runs nothing and suggests no new name.
 | `Overriding of current TracerProvider is not allowed` | Something installed an OTel provider before `setup()` | Call `telemetry.setup()` before any other OTel initialisation; one process sets the provider once |
 | The console log has no `"name": "nv` line | Telemetry is not enabled, or Lens is not installed where training runs, so the shim is a no-op | Check `<ENV_PREFIX>_ENABLED=1` reached the process, then the Prerequisites check command |
 | Startup, checkpoint and evaluate spans appear, `iteration` does not | `<ENV_PREFIX>_SPAN_GROUPS` is still `default` | Set it to `per_step` |
+| A private `nv.<NAMESPACE>.*` span does not appear | Its `DETAIL` group is off under `default` and `per_step` | Add `<NAMESPACE>.detail` to `<ENV_PREFIX>_SPAN_GROUPS`, or set it to `profiling` |
 
 The mapping and the sample outputs were last verified on 2026-12-09 against Lens commit
 `865f5a8`. Re-check them from a Lens checkout with
