@@ -24,7 +24,11 @@ and prints one row per OneLogger timer call site: where the start and end callba
 are, whether the pair sits in one function (``same-scope``) or two (``split``), and the
 ``nemo.lens.semconv.spans`` constant and shim helper that ``references/onelogger_span_map.json``
 assigns to it. It also lists the OneLogger config keys that become resource attributes,
-and any module that already imports ``nemo.lens`` or ``opentelemetry``.
+any module that already imports ``nemo.lens`` or ``opentelemetry``, and under
+``UNMAPPED TIMERS`` every timer the map does not know: a callback a subclass or fork
+added (``on_<name>_start`` / ``on_<name>_end``) or the timer used directly
+(``_on_start("<name>")``, ``timer.start("<name>")``), on an object that also receives
+mapped callbacks.
 
 By default a file is scanned only if its text mentions ``one_logger`` or ``onelogger``,
 so that a Lightning ``super().on_train_batch_start()`` is not mistaken for a OneLogger
@@ -88,6 +92,45 @@ def python_files(target: Path) -> list[Path]:
     return files
 
 
+def _receiver(func: ast.AST) -> str | None:
+    """The object a method is called on, as source text; ``None`` for a plain function."""
+    if not isinstance(func, ast.Attribute):
+        return None
+    try:
+        return ast.unparse(func.value)
+    except Exception:  # pragma: no cover - unparse fails only on malformed trees
+        return None
+
+
+def _unmapped_timer(call: dict, receivers: set[str]) -> tuple[str, str] | None:
+    """``(timer name, "start" | "end")`` when ``call`` times something the map lacks.
+
+    Three spellings count, all on an object that also receives mapped callbacks:
+    ``x.on_<name>_start()`` / ``x.on_<name>_end()`` (a callback a subclass or fork added),
+    ``x._on_start("<name>")`` / ``x._on_end("<name>")`` and
+    ``x.timer.start("<name>")`` / ``x.timer.stop("<name>")`` (the timer used directly).
+    """
+    method, receiver, name_arg = call["method"], call["receiver"], call["name_arg"]
+    if receiver in receivers:
+        for suffix, edge in (("_start", "start"), ("_end", "end")):
+            if (
+                method.startswith("on_")
+                and method.endswith(suffix)
+                and len(method) > 3 + len(suffix)
+            ):
+                return method[3 : -len(suffix)], edge
+        if method in ("_on_start", "_on_end") and name_arg:
+            return name_arg, "start" if method == "_on_start" else "end"
+    if (
+        method in ("start", "stop")
+        and name_arg
+        and receiver.endswith(".timer")
+        and receiver[: -len(".timer")] in receivers
+    ):
+        return name_arg, "start" if method == "start" else "end"
+    return None
+
+
 class _Scan(ast.NodeVisitor):
     """Collect callback call sites, imports and OneLogger config dicts from one module."""
 
@@ -96,6 +139,7 @@ class _Scan(ast.NodeVisitor):
         self.marker_keys = marker_keys
         self.scope: list[str] = []
         self.sites: list[dict] = []
+        self.other_calls: list[dict] = []
         self.imports: set[str] = set()
         self.config_dicts: list[dict] = []
 
@@ -119,12 +163,25 @@ class _Scan(ast.NodeVisitor):
     def visit_Call(self, node: ast.Call) -> None:
         func = node.func
         name = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", None)
+        receiver = _receiver(func)
         if name in self.callbacks:
             self.sites.append(
                 {
                     "callback": name,
                     "line": node.lineno,
                     "function": ".".join(self.scope) or "<module>",
+                    "receiver": receiver,
+                }
+            )
+        elif receiver is not None:
+            first = node.args[0] if node.args else None
+            literal = first.value if isinstance(first, ast.Constant) else None
+            self.other_calls.append(
+                {
+                    "method": name,
+                    "line": node.lineno,
+                    "receiver": receiver,
+                    "name_arg": literal if isinstance(literal, str) else None,
                 }
             )
         self.generic_visit(node)
@@ -149,6 +206,7 @@ def scan(target: Path, span_map: dict, all_receivers: bool = False) -> dict:
     root = target if target.is_dir() else target.parent
 
     sites: list[dict] = []
+    other_calls: list[dict] = []
     config_dicts: list[dict] = []
     lens_importers: list[str] = []
     otel_importers: list[str] = []
@@ -180,6 +238,8 @@ def scan(target: Path, span_map: dict, all_receivers: bool = False) -> dict:
             continue
         for site in visitor.sites:
             sites.append({**site, "file": rel})
+        for call in visitor.other_calls:
+            other_calls.append({**call, "file": rel})
         for found in visitor.config_dicts:
             config_dicts.append({**found, "file": rel})
 
@@ -247,6 +307,19 @@ def scan(target: Path, span_map: dict, all_receivers: bool = False) -> dict:
             }
         )
 
+    # Timers the map does not know: same receiver as a mapped callback, another name.
+    # ``self`` and ``super()`` are left out so a Lightning hook or a wrapper class's own
+    # methods are not read as OneLogger timers.
+    receivers = {s["receiver"] for s in sites if s["receiver"]} - {"self", "super()", "cls"}
+    unmapped: dict[str, dict] = {}
+    for call in other_calls:
+        found = _unmapped_timer(call, receivers)
+        if found is None:
+            continue
+        name, edge = found
+        entry = unmapped.setdefault(name, {"timer": name, "start": [], "end": []})
+        entry[edge].append(f"{call['file']}:{call['line']}")
+
     counts = {level: 0 for level in span_map["match_levels"]}
     for timer in timers:
         if any(r["timer"] == timer["timer"] for r in rows):
@@ -265,6 +338,7 @@ def scan(target: Path, span_map: dict, all_receivers: bool = False) -> dict:
         "otel_importers": otel_importers,
         "frameworks": sorted(frameworks),
         "unpaired": unpaired,
+        "unmapped": [unmapped[name] for name in sorted(unmapped)],
         "unparsed": unparsed,
         "match_counts": counts,
     }
@@ -315,6 +389,15 @@ def render(inventory: dict) -> str:
 
     lines += ["", "UNPAIRED"]
     lines += inventory["unpaired"] or ["none"]
+
+    lines += ["", "UNMAPPED TIMERS"]
+    for entry in inventory["unmapped"]:
+        lines.append(
+            f"{entry['timer']}  start: {', '.join(entry['start']) or '-'}  "
+            f"end: {', '.join(entry['end']) or '-'}"
+        )
+    if not inventory["unmapped"]:
+        lines.append("none")
     if inventory["unparsed"]:
         lines += ["", "UNPARSED", *inventory["unparsed"]]
 
@@ -324,6 +407,7 @@ def render(inventory: dict) -> str:
         "",
         f"--- timers found: {found} ({counts['exact']} exact, {counts['partial']} partial, "
         f"{counts['gap']} gap, {counts['derived']} derived); unpaired: {len(inventory['unpaired'])}; "
+        f"unmapped: {len(inventory['unmapped'])}; "
         f"nemo.lens importers: {len(inventory['lens_importers'])}",
     ]
     return "\n".join(lines)

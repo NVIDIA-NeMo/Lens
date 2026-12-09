@@ -33,3 +33,6 @@ PASS, FAIL or n/a and the `file:line` that shows it; do not skip one silently.
     `nv.<namespace>.*` span, and then it is in the `DETAIL` group.
 13. **Minimal diff.** No unrelated formatting, renames or refactors. Code moves only
     where a new `with` indents it.
+14. **No timer was dropped silently.** Every timer `find_onelogger_calls.py` lists under
+    `UNMAPPED TIMERS` is in the report, either as a private span the user agreed to or
+    under "Not migrated". No private span has a name starting with `nv.dl.`.
