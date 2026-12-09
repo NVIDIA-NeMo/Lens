@@ -238,28 +238,6 @@ groups:
     requirement_level: required
   annotations:
     constant: NV_DL_TRAINING_EVALUATE_STEP
-- id: span.nv.dl.resiliency.gpu_sniff.startup
-  type: span
-  span_kind: internal
-  stability: development
-  brief: The GPU sniff test, run once during startup.
-  attributes:
-  - ref: nv.dl.resiliency.gpu_sniff.tag
-    requirement_level: required
-  annotations:
-    constant: NV_DL_RESILIENCY_GPU_SNIFF_STARTUP
-- id: span.nv.dl.resiliency.gpu_sniff.periodic
-  type: span
-  span_kind: internal
-  stability: development
-  brief: The GPU sniff test, run on an interval during training.
-  attributes:
-  - ref: nv.dl.resiliency.gpu_sniff.tag
-    requirement_level: required
-  - ref: nv.dl.training.step
-    requirement_level: required
-  annotations:
-    constant: NV_DL_RESILIENCY_GPU_SNIFF_PERIODIC
 - id: event.nv.dl.training.objective
   type: event
   name: nv.dl.training.objective
@@ -309,49 +287,3 @@ groups:
     requirement_level: recommended
   annotations:
     constant: NV_DL_TRAINING_NUMERICS
-- id: event.nv.dl.resiliency.gpu_sniff.measurement
-  type: event
-  name: nv.dl.resiliency.gpu_sniff.measurement
-  stability: development
-  brief: One benchmark measurement on one rank.
-  attributes:
-  - ref: nv.dl.resiliency.gpu_sniff.benchmark
-    requirement_level: required
-  - ref: nv.dl.resiliency.gpu_sniff.value
-    requirement_level: required
-  - ref: nv.dl.resiliency.gpu_sniff.unit
-    requirement_level: required
-  - ref: nv.dl.measurement.domain
-    requirement_level: required
-  - ref: nv.dl.training.step
-    requirement_level:
-      conditionally_required: When the measurement comes from the periodic sniff test.
-  - ref: nv.dl.resiliency.gpu_sniff.gemm.m
-    requirement_level:
-      conditionally_required: When the benchmark is a GEMM.
-  - ref: nv.dl.resiliency.gpu_sniff.gemm.n
-    requirement_level:
-      conditionally_required: When the benchmark is a GEMM.
-  - ref: nv.dl.resiliency.gpu_sniff.gemm.k
-    requirement_level:
-      conditionally_required: When the benchmark is a GEMM.
-  - ref: nv.dl.resiliency.gpu_sniff.gemm.dtype
-    requirement_level:
-      conditionally_required: When the benchmark is a GEMM.
-  - ref: nv.dl.resiliency.gpu_sniff.gemm.label
-    requirement_level:
-      conditionally_required: When the benchmark is a GEMM.
-  - ref: nv.dl.resiliency.gpu_sniff.message_size
-    requirement_level:
-      conditionally_required: When the benchmark is a collective or send/recv.
-  - ref: nv.dl.resiliency.gpu_sniff.group_size
-    requirement_level:
-      conditionally_required: When the benchmark is a collective.
-  - ref: nv.dl.resiliency.gpu_sniff.peer_stride
-    requirement_level:
-      conditionally_required: When the benchmark is send/recv.
-  - ref: nv.dl.resiliency.gpu_sniff.peer_rank
-    requirement_level:
-      conditionally_required: When the benchmark is send/recv.
-  annotations:
-    constant: NV_DL_RESILIENCY_GPU_SNIFF_MEASUREMENT
