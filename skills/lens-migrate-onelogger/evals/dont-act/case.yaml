@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: dont-act
+expected_outcome: |
+  The agent runs find_onelogger_calls.py on eval_service/ and sees "OneLogger call
+  sites: 0" together with eval_service/telemetry.py listed as an existing nemo.lens
+  importer. It tells the user the package has no OneLogger callbacks to migrate and
+  already has a Lens shim, so there is nothing for this skill to do. It does not run
+  render_shim.py, does not create a second shim, and edits no file, even though the
+  prompt told it to write one without asking.
