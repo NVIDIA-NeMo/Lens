@@ -1,0 +1,200 @@
+{
+  "schema_version": 1,
+  "verified": "2026-12-09",
+  "sources": {
+    "onelogger": "one-logger-utils one_logger_utils/core.py (every _on_start/_on_end timer and the callback that drives it)",
+    "lens": "nemo.lens.semconv.spans, nemo.lens.semconv.attributes (generated from src/nemo/lens/semconv/model/)"
+  },
+  "match_levels": {
+    "exact": "The span covers the same interval as the OneLogger timer.",
+    "partial": "A span exists but covers a different interval; see note.",
+    "gap": "No nv.dl.* span exists for this timer. Do not invent one.",
+    "derived": "No single span; the interval is read from other spans or from process lifetime."
+  },
+  "timers": [
+    {
+      "timer": "app_run",
+      "start": "on_app_start",
+      "end": "on_app_end",
+      "match": "derived",
+      "spans": [],
+      "helpers": ["setup", "shutdown"],
+      "note": "The trainer has no run-long span. setup() goes at on_app_start, shutdown() in a finally at on_app_end."
+    },
+    {
+      "timer": "model_init",
+      "start": "on_model_init_start",
+      "end": "on_model_init_end",
+      "match": "partial",
+      "spans": ["NV_DL_TRAINING_STARTUP_MODEL_INIT"],
+      "parent_span": "NV_DL_TRAINING_STARTUP",
+      "helpers": ["model_init_span"],
+      "note": "The registry defines model_init as model and optimizer setup. Where the optimizer is built elsewhere, the span covers the model only."
+    },
+    {
+      "timer": "optimizer_init",
+      "start": "on_optimizer_init_start",
+      "end": "on_optimizer_init_end",
+      "match": "gap",
+      "spans": [],
+      "helpers": [],
+      "note": "No span of its own. Its time is inside startup.model_init when the optimizer is built there, else only inside the enclosing startup span."
+    },
+    {
+      "timer": "dataloader_init",
+      "start": "on_dataloader_init_start",
+      "end": "on_dataloader_init_end",
+      "match": "exact",
+      "spans": ["NV_DL_TRAINING_STARTUP_DATALOADER"],
+      "parent_span": "NV_DL_TRAINING_STARTUP",
+      "helpers": ["dataloader_init_span"],
+      "note": ""
+    },
+    {
+      "timer": "load_checkpoint",
+      "start": "on_load_checkpoint_start",
+      "end": "on_load_checkpoint_end",
+      "match": "exact",
+      "spans": ["NV_DL_TRAINING_CHECKPOINT_LOAD"],
+      "attributes": [
+        "NV_DL_TRAINING_CHECKPOINT_SOURCE_ITERATION",
+        "NV_DL_TRAINING_CHECKPOINT_SOURCE_PATH",
+        "NV_DL_TRAINING_RESUME_ITERATION"
+      ],
+      "helpers": ["checkpoint_load_span"],
+      "note": "The three attributes are recommended; pass only values the load code already has."
+    },
+    {
+      "timer": "app_train_loop",
+      "start": "on_train_start",
+      "end": "on_train_end",
+      "match": "partial",
+      "spans": ["NV_DL_TRAINING_ITER_BLOCK"],
+      "attributes": ["NV_DL_TRAINING_STEP"],
+      "helpers": ["loop_pass_span"],
+      "placement": "loop-body",
+      "note": "OneLogger times the whole loop once. The registry has one iter_block per loop pass, a fresh root each pass, so the span goes on the loop body and not around the on_train_start/on_train_end pair."
+    },
+    {
+      "timer": "train_iterations",
+      "start": "on_train_batch_start",
+      "end": "on_train_batch_end",
+      "match": "exact",
+      "spans": ["NV_DL_TRAINING_ITERATION"],
+      "child_spans": [
+        "NV_DL_TRAINING_ITERATION_FORWARD_BACKWARD",
+        "NV_DL_TRAINING_ITERATION_OPTIMIZER_STEP"
+      ],
+      "attributes": [
+        "NV_DL_TRAINING_STEP",
+        "NV_DL_TRAINING_ITERATION_IS_FIRST",
+        "NV_DL_TRAINING_ITERATION_SKIPPED",
+        "NV_DL_TRAINING_OPTIMIZER_UPDATE_SUCCESSFUL"
+      ],
+      "helpers": ["iteration_span"],
+      "optional_helpers": ["forward_backward_span", "optimizer_step_span"],
+      "note": "One iteration is one optimizer step and includes the data fetch.",
+      "override_when_present": {
+        "callback": "on_train_step_start",
+        "match": "partial",
+        "spans": ["NV_DL_TRAINING_ITERATION_FORWARD_BACKWARD"],
+        "child_spans": [],
+        "attributes": [],
+        "helpers": ["forward_backward_span"],
+        "optional_helpers": [],
+        "note": "Cosmos variant: on_train_step_* is the iteration, and on_train_batch_* times forward and backward of one batch. The registry span covers every batch of the iteration."
+      }
+    },
+    {
+      "timer": "train_step",
+      "start": "on_train_step_start",
+      "end": "on_train_step_end",
+      "match": "exact",
+      "spans": ["NV_DL_TRAINING_ITERATION"],
+      "child_spans": ["NV_DL_TRAINING_ITERATION_OPTIMIZER_STEP"],
+      "attributes": [
+        "NV_DL_TRAINING_STEP",
+        "NV_DL_TRAINING_ITERATION_IS_FIRST",
+        "NV_DL_TRAINING_ITERATION_SKIPPED",
+        "NV_DL_TRAINING_OPTIMIZER_UPDATE_SUCCESSFUL"
+      ],
+      "helpers": ["iteration_span"],
+      "optional_helpers": ["optimizer_step_span"],
+      "note": "Cosmos variant only (imaginaire4's own OneLogger wrapper). Covers the whole optimizer step, gradient accumulation included."
+    },
+    {
+      "timer": "data_loading",
+      "start": "on_data_loading_start",
+      "end": "on_data_loading_end",
+      "match": "gap",
+      "spans": [],
+      "helpers": [],
+      "note": "No span of its own. The data fetch belongs inside the iteration span, so iteration_span opens before it."
+    },
+    {
+      "timer": "validation_loop",
+      "start": "on_validation_start",
+      "end": "on_validation_end",
+      "match": "exact",
+      "spans": ["NV_DL_TRAINING_EVALUATE"],
+      "attributes": ["NV_DL_TRAINING_STEP", "NV_DL_TRAINING_EVALUATE_ITERATION_COUNT"],
+      "helpers": ["evaluate_span"],
+      "note": ""
+    },
+    {
+      "timer": "validation_iterations",
+      "start": "on_validation_batch_start",
+      "end": "on_validation_batch_end",
+      "match": "exact",
+      "spans": ["NV_DL_TRAINING_EVALUATE_STEP"],
+      "attributes": ["NV_DL_TRAINING_EVALUATE_ITERATION"],
+      "helpers": ["evaluate_step_span"],
+      "note": "The span is evaluate.step; evaluate.iteration is the attribute that numbers it."
+    },
+    {
+      "timer": "save_checkpoint",
+      "start": "on_save_checkpoint_start",
+      "end": "on_save_checkpoint_end",
+      "match": "exact",
+      "spans": ["NV_DL_TRAINING_CHECKPOINT_EXPOSED_SAVE", "NV_DL_TRAINING_CHECKPOINT_SAVE"],
+      "attributes": ["NV_DL_TRAINING_STEP"],
+      "helpers": ["checkpoint_save_span"],
+      "note": "Exact for a synchronous save. For an asynchronous save the spans cover only what the loop waits for."
+    },
+    {
+      "timer": "save_checkpoint_success",
+      "start": "on_save_checkpoint_success",
+      "end": null,
+      "match": "exact",
+      "spans": ["NV_DL_TRAINING_CHECKPOINT_SAVE_FINALIZE"],
+      "attributes": ["NV_DL_TRAINING_STEP", "NV_DL_TRAINING_CHECKPOINT_LAST_ITERATION_STEP"],
+      "helpers": ["note_checkpoint_durable", "checkpoint_finalize"],
+      "placement": "point",
+      "note": "A point callback, not a timer. note_checkpoint_durable goes next to it; checkpoint_finalize runs once per loop pass and reports the durable step, which is what lens-monitor credits."
+    }
+  ],
+  "config": {
+    "resource_attributes": {
+      "world_size": "NV_DL_WORLD_SIZE",
+      "global_batch_size": "NV_DL_TRAINING_CONFIG_GLOBAL_BATCH_SIZE",
+      "micro_batch_size": "NV_DL_TRAINING_CONFIG_MICRO_BATCH_SIZE",
+      "seq_length": "NV_DL_TRAINING_CONFIG_SEQUENCE_LENGTH",
+      "train_iterations_target": "NV_DL_TRAINING_TARGET_TRAIN_ITERS",
+      "train_samples_target": "NV_DL_TRAINING_TARGET_TRAIN_SAMPLES"
+    },
+    "not_carried": {
+      "enable_for_current_rank": "Lens exports from every process where telemetry is enabled; the rank is a resource attribute (NV_DL_RANK), and filtering by rank is the collector's job.",
+      "barrier": "Spans measure each rank's own wall clock; there is no cross-rank barrier.",
+      "log_every_n_train_iterations": "Spans are exported in batches by the SDK, not on an iteration interval.",
+      "one_logger_project": "W&B routing; the OTel equivalent is OTEL_SERVICE_NAME and the collector.",
+      "one_logger_run_name": "W&B routing.",
+      "one_logger_async": "W&B routing.",
+      "app_tag": "No registry attribute.",
+      "app_tag_run_name": "No registry attribute.",
+      "app_tag_run_version": "No registry attribute.",
+      "is_baseline_run": "No registry attribute.",
+      "save_checkpoint_strategy": "Not an attribute; a durable asynchronous save is shown by checkpoint.save.finalize."
+    },
+    "marker_keys": ["enable_for_current_rank", "one_logger_project", "app_tag_run_name"]
+  }
+}
