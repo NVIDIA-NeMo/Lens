@@ -10,6 +10,12 @@
 #   leaf      a span charged to exactly one bucket (`productive`, `overhead` or `idle`)
 #             through its `rl.bucket` attribute.
 #
+# Bucketed durations add up only within one process. A leaf emitted by a worker (a loader
+# owner, a generation or policy worker) runs at the same time as the controller's leaves, so
+# a rollup over every process's leaves counts one stretch of wall clock more than once. The
+# RL scorer in lens-monitor-post-training sums the leaves of the process that emits the step
+# spans and reports the bucketed time of the other processes beside the ratio, not in it.
+#
 # lens-monitor-post-training scores goodput from these names and from `rl.bucket`, so a
 # rename lowers measured goodput without an error (README rule 3).
 groups:
@@ -330,9 +336,13 @@ groups:
   stability: development
   brief: Writing samples to the transfer queue.
   note: >-
-    Leaf, charged to `overhead` — except on the rollout path, where the put is per prompt and the
-    span becomes an umbrella with no bucket. The same emitted name therefore has two volume classes:
-    a handful per step from batch-shaped callers, one per prompt from rollouts.
+    Leaf, charged to `overhead` — except on the controller's rollout path, where the put is per
+    prompt and the span becomes an umbrella with no bucket. The controller therefore emits two
+    kinds under one name: a few bucketed puts from batch-shaped callers, and one unbucketed put per
+    prompt from rollouts. Nearly all puts in a run come from neither. The generation and policy
+    workers write to the transfer queue in their own processes, which the per-prompt marking does
+    not reach, so those spans are bucketed leaves on the worker's timeline, not the controller's.
+    Do not add them to the controller's sum; see `rl.bucket`.
   attributes:
   - ref: rl.bucket
     requirement_level:
@@ -349,7 +359,10 @@ groups:
   span_kind: internal
   stability: development
   brief: Reading samples from the transfer queue.
-  note: Leaf, charged to `overhead`.
+  note: >-
+    Leaf, charged to `overhead`. Nearly all of these come from the generation and policy workers,
+    not the controller, so they are bucketed leaves on a worker's timeline. Do not add them to the
+    controller's sum; see `rl.bucket`.
   attributes:
   - ref: rl.bucket
     requirement_level: required

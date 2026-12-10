@@ -41,11 +41,18 @@ groups:
       today; `wasted` is used by a metric and no span sets it. Present on leaf spans and absent on
       umbrellas, and the absence is the signal: a rollup sums durations by this value with no notion
       of nesting, so a span that wraps or overlaps other bucketed work must not carry one. Read a
-      missing value as "not part of the ratio", never as a default bucket. Set by the producer from
-      the span's group, not chosen per call site, so two spans in the same group cannot disagree. A
-      region can be reclassified as a whole — validation does this so its generation counts as
-      `overhead`. A string, not an enum, in line with the rest of this registry: the value set is
-      the producer's and may grow.
+      missing value as "not part of the ratio", never as a default bucket. The durations add up only
+      within one process. The absence rule keeps the spans of one process from overlapping; it says
+      nothing across processes, because a worker's leaves run at the same time as the controller's.
+      Sum by bucket over the spans of the process that emits the step spans, and report the bucketed
+      time of other processes beside that sum, not in it. Most bucketed spans in a run are worker
+      spans — the transfer-queue reads and writes of the generation and policy workers are
+      `overhead` leaves — and in production their total is tens of times the wall clock of the
+      steps, so a sum over every process yields a denominator far past the run's elapsed time. Set
+      by the producer from the span's group, not chosen per call site, so two spans in the same
+      group cannot disagree. A region can be reclassified as a whole — validation does this so its
+      generation counts as `overhead`. A string, not an enum, in line with the rest of this
+      registry: the value set is the producer's and may grow.
     examples: ['productive', 'overhead', 'idle']
     annotations:
       constant: RL_BUCKET

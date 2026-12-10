@@ -103,7 +103,9 @@ from nemo.lens.semconv.spans import GYM_ROLLOUT, RL_SC_POLICY_TRAINING, RL_SFT_V
 
 - `rl.*` spans cover the single-controller RL loop and SFT v2. A leaf span carries
   `rl.bucket` (`productive`, `overhead` or `idle`); a span that wraps other spans
-  carries none, so summing durations by bucket never counts time twice.
+  carries none, so summing durations by bucket within one process never counts
+  time twice. Worker processes emit bucketed leaves at the same time as the
+  controller, so sum per process: a total across processes exceeds the wall clock.
 - `gym.*` spans cover server startup, rollouts, sandbox operations and
   partial-rollout checkpoint coordination. They reference no attributes yet.
 

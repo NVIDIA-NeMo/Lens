@@ -101,7 +101,9 @@ and the 2 events in `nv_dl_spans.yaml`, 41 spans in `rl_spans.yaml` and 51 in
 - **RL and SFT spans (`rl_spans.yaml`)** are what NeMo-RL emits for the
   single-controller loop and for SFT v2, spelled as emitted and limited to names
   seen in production. Leaf spans reference `rl.bucket`; umbrella spans do not, and
-  that absence is what keeps a goodput rollup from counting time twice.
+  that absence is what keeps a goodput rollup from counting time twice within one
+  process. Workers emit bucketed leaves too, at the same time as the controller, so
+  a rollup sums per process (see the `rl.bucket` note in `rl.yaml`).
   `lens-monitor-post-training` scores goodput from these names and attributes.
 
 - **Gym spans (`gym_spans.yaml`)** are what NeMo-Gym emits, limited to names seen
