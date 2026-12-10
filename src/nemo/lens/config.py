@@ -15,6 +15,7 @@
 
 """NemoLensConfig: unified OTel configuration for the NeMo ecosystem."""
 
+import math
 import os
 from dataclasses import dataclass
 
@@ -68,6 +69,27 @@ class NemoLensConfig:
     #: job shares one trace ID with no cross-process coordination. Off by
     #: default; toggled by the standalone ``ENABLE_SINGLE_TRACEID`` env var.
     single_trace_id: bool = False
+
+    #: Observe cyclic GC without changing its policy. Requires enabled metrics.
+    gc_diagnostics_enabled: bool = False
+    gc_slow_collection_seconds: float = 0.1
+    #: Stack capture is separately opt-in: stacks can reveal application paths.
+    gc_stack_depth: int = 0
+    gc_buffer_size: int = 256
+    gc_poll_interval_seconds: float = 1.0
+
+    def __post_init__(self) -> None:
+        if (
+            not math.isfinite(self.gc_slow_collection_seconds)
+            or self.gc_slow_collection_seconds < 0
+        ):
+            raise ValueError("gc_slow_collection_seconds must be finite and nonnegative")
+        if not math.isfinite(self.gc_poll_interval_seconds) or self.gc_poll_interval_seconds <= 0:
+            raise ValueError("gc_poll_interval_seconds must be finite and positive")
+        if not 0 <= self.gc_stack_depth <= 64:
+            raise ValueError("gc_stack_depth must be between 0 and 64")
+        if self.gc_buffer_size <= 0:
+            raise ValueError("gc_buffer_size must be positive")
 
     @property
     def resolved_span_groups(self) -> frozenset:
@@ -151,4 +173,9 @@ class NemoLensConfig:
             wandb_entity=os.environ.get("WANDB_ENTITY", ""),
             wandb_project=os.environ.get("WANDB_PROJECT", ""),
             single_trace_id=_standalone_bool("ENABLE_SINGLE_TRACEID", False),
+            gc_diagnostics_enabled=_bool("GC_DIAGNOSTICS_ENABLED", False),
+            gc_slow_collection_seconds=float(_env("GC_SLOW_COLLECTION_SECONDS", "0.1")),
+            gc_stack_depth=int(_env("GC_STACK_DEPTH", "0")),
+            gc_buffer_size=int(_env("GC_BUFFER_SIZE", "256")),
+            gc_poll_interval_seconds=float(_env("GC_POLL_INTERVAL_SECONDS", "1.0")),
         )
