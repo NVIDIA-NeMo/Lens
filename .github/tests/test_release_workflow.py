@@ -146,5 +146,31 @@ class ReleaseGuards(unittest.TestCase):
             self.assertNotIn("checkout", step["uses"])
 
 
+class PreflightCredentials(unittest.TestCase):
+    """Pin the pre-flight job's token scopes, forwarded secret and template revision."""
+
+    def test_preflight_permissions_are_exact(self) -> None:
+        """Grant read scopes plus the OIDC token the SSO broker check exchanges."""
+        self.assertEqual(
+            JOBS["pre-flight"]["permissions"],
+            {"contents": "read", "pull-requests": "read", "id-token": "write"},
+        )
+
+    def test_preflight_forwards_only_exchange_url(self) -> None:
+        """Pass the broker URL alone instead of inheriting every repository secret."""
+        self.assertEqual(
+            JOBS["pre-flight"]["secrets"],
+            {"OIDC_EXCHANGE_URL": "${{ secrets.OIDC_EXCHANGE_URL }}"},
+        )
+
+    def test_preflight_pin_matches_workflow_ref(self) -> None:
+        """Pin the template to a full SHA and report that same revision to it."""
+        job = JOBS["pre-flight"]
+        path, _, ref = job["uses"].partition("@")
+        self.assertEqual(path, "NVIDIA-NeMo/FW-CI-templates/.github/workflows/_cicd_preflight.yml")
+        self.assertRegex(ref, r"\A[0-9a-f]{40}\Z")
+        self.assertEqual(job["with"]["workflow_ref"], ref)
+
+
 if __name__ == "__main__":
     unittest.main()
