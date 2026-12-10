@@ -97,7 +97,7 @@ The registry also records the span names NeMo-RL and NeMo-Gym emit, limited to
 the ones seen in production:
 
 ```python
-from nemo.lens.semconv.attributes import RL_BUCKET, RL_ITERATION
+from nemo.lens.semconv.attributes import NEMO_GYM_ROLLOUT_ID, RL_BUCKET, RL_ITERATION
 from nemo.lens.semconv.spans import GYM_ROLLOUT, RL_SC_POLICY_TRAINING, RL_SFT_V2_STEP
 ```
 
@@ -107,7 +107,9 @@ from nemo.lens.semconv.spans import GYM_ROLLOUT, RL_SC_POLICY_TRAINING, RL_SFT_V
   time twice. Worker processes emit bucketed leaves at the same time as the
   controller, so sum per process: a total across processes exceeds the wall clock.
 - `gym.*` spans cover server startup, rollouts, sandbox operations and
-  partial-rollout checkpoint coordination. They reference no attributes yet.
+  partial-rollout checkpoint coordination. Each references the `nemo.gym.*`
+  attributes it carries, such as `nemo.gym.rollout.id`, which joins the spans of
+  one rollout across servers.
 
 These names belong to NeMo-RL and NeMo-Gym. The registry records them so that a
 consumer scoring goodput reads the same spelling the producer emits; it does not
@@ -174,6 +176,9 @@ Use project-specific namespaces for attributes that apply to one consumer rather
   `dl.*` uses the flat `dl.throughput_tokens_per_sec`. Query the two by their own names rather than
   by swapping the prefix.
 - `gym.*` — Gym server-specific (`verify.success_rate`, `rollout.batch_size`)
+- `nemo.gym.*` — the attributes NeMo-Gym sets on its `gym.*` spans (`nemo.gym.rollout.id`,
+  `nemo.gym.server.name`, `nemo.gym.sandbox.id`). NeMo-Gym owns these names; the registry
+  records them as emitted.
 
 ### `nemo.*` NeMo-Wide Identification
 

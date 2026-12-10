@@ -61,10 +61,10 @@ spans.py, events.py              ← thin shims: re-export + ALL_SPANS / ALL_EVE
    | Namespace(s) | Owner | Briefs |
    |---|---|---|
    | `nv.dl.*`, `nv.gpu.*`, `slurm.*`, `inverted.*` | Lens / NVIDIA | authored |
-   | `nemo.*`, `wandb.*` | Lens-internal | `TODO` (intentional) |
+   | `nemo.*` other than `nemo.gym.*`, `wandb.*` | Lens-internal | `TODO` (intentional) |
    | `dl.*` | legacy, future undecided | `TODO` (intentional) |
    | `rl.*` span names and the goodput attributes they carry (`rl_spans.yaml`, `rl.yaml`) | **NeMo-RL** — recorded here as emitted; a change goes through NeMo-RL | authored from NeMo-RL's code and production traces, pending owner review |
-   | `gym.*` span names (`gym_spans.yaml`) | **NeMo-Gym** — recorded here as emitted; a change goes through NeMo-Gym | authored from NeMo-Gym's code and production traces, pending owner review |
+   | `gym.*` span names and the `nemo.gym.*` attributes they carry (`gym_spans.yaml`, `nemo_gym.yaml`) | **NeMo-Gym** — recorded here as emitted; a change goes through NeMo-Gym | authored from NeMo-Gym's code and production traces, pending owner review |
    | the other `rl.*`, `gym.*` attributes | **NeMo-RL** — RL *metrics* are declared in that tree, not here | `TODO` (intentional) |
    | `gen_ai.*`, `k8s.*`, `host.*` | **upstream OTel** | pointer brief only |
 
@@ -90,7 +90,7 @@ The templates are `templates/registry/python/{attributes,spans,events}.py.j2`
 
 ## Inventory
 
-Twelve namespaces, **134 records** across 12 files (+ `manifest.yaml`, which carries
+Thirteen namespaces, **174 records** across 13 files (+ `manifest.yaml`, which carries
 the registry `schema_url` and version), plus **118 spans and 2 events**: 26 spans
 and the 2 events in `nv_dl_spans.yaml`, 41 spans in `rl_spans.yaml` and 51 in
 `gym_spans.yaml`.
@@ -107,9 +107,14 @@ and the 2 events in `nv_dl_spans.yaml`, 41 spans in `rl_spans.yaml` and 51 in
   `lens-monitor-post-training` scores goodput from these names and attributes.
 
 - **Gym spans (`gym_spans.yaml`)** are what NeMo-Gym emits, limited to names seen
-  in production. They reference no attributes yet: NeMo-Gym's span attributes
-  (`nemo.gym.*`) are not in this registry. The HTTP spans of a Gym process are
-  named by the upstream OTel instrumentors and are not recorded.
+  in production. Each references the `nemo.gym.*` attributes it carries, which
+  `nemo_gym.yaml` defines: 40 names that NeMo-Gym's provider-independent code sets
+  under a fixed key. The spans carry more than that. Left out are the keys a
+  sandbox provider sets on its own (`nemo.gym.sandbox.sample.*`,
+  `nemo.gym.sandbox.submitted.*`), the keys with an index in them
+  (`nemo.gym.sandbox.allocation.component.<n>.*`) and `process.pid`. The HTTP spans
+  of a Gym process are named by the upstream OTel instrumentors and are not
+  recorded.
 
 - **Authored (`nv.dl.*`, `nv.gpu.*`, `slurm.*`, `inverted.*`):** no `TODO` remains.
 - **Upstream (`gen_ai.*`, `k8s.*`, `host.*`):** standard OTel names, not Lens
@@ -121,8 +126,8 @@ and the 2 events in `nv_dl_spans.yaml`, 41 spans in `rl_spans.yaml` and 51 in
   blank signals they need an owner decision. These still carry a placeholder
   `type: string`; settle the type when the brief is written. The six `rl.*`
   goodput attributes (`rl.bucket`, `rl.efficiency.category`, `rl.iteration`,
-  `rl.weight_version`, `rl.rollout.attempt`, `rl.target_step`) are not in this
-  count: they are typed and authored, because a consumer reads them.
+  `rl.weight_version`, `rl.rollout.attempt`, `rl.target_step`) and the 40
+  `nemo.gym.*` attributes are not in this count: they are typed and authored.
 
 ## Notes for the next reader
 

@@ -7,8 +7,12 @@
 # Not here: the HTTP client and server spans of a Gym process. The upstream OTel
 # instrumentors name those (`HTTP POST`, `POST /run`), not NeMo-Gym.
 #
-# These records reference no attributes. NeMo-Gym's span attributes (`nemo.gym.*`) are not
-# in this registry yet.
+# Each record references the `nemo.gym.*` attributes (nemo_gym.yaml) its spans carry.
+# Requirement levels come from the code and from production traces: `required` where the code
+# sets the attribute on every span and production agrees, a condition otherwise. On
+# `gym.agent.responses` and `gym.verify` the code sets `nemo.gym.rollout.id` when a rollout id
+# is current, and no production span in the sampled windows carried it. The spans carry more
+# than is referenced: nemo_gym.yaml lists the attribute families this registry leaves out.
 groups:
 - id: span.gym.startup
   type: span
@@ -20,6 +24,9 @@ groups:
     the startup trace: the supervisor's own stages and one `gym.startup.server` span per server are
     its children. The stages are contiguous, each ending where the next begins. A startup that times
     out or fails still ends this span, with an error status, so the failed run is exported.
+  attributes:
+  - ref: nemo.gym.startup.outcome
+    requirement_level: required
   annotations:
     constant: GYM_STARTUP
 - id: span.gym.startup.load_config
@@ -28,6 +35,9 @@ groups:
   stability: development
   brief: >-
     Supervisor stage: loading and validating the run configuration.
+  attributes:
+  - ref: nemo.gym.startup.stage
+    requirement_level: required
   annotations:
     constant: GYM_STARTUP_LOAD_CONFIG
 - id: span.gym.startup.init_telemetry
@@ -37,6 +47,9 @@ groups:
   brief: >-
     Supervisor stage: initialising telemetry for the supervisor and for the environment its servers
     inherit.
+  attributes:
+  - ref: nemo.gym.startup.stage
+    requirement_level: required
   annotations:
     constant: GYM_STARTUP_INIT_TELEMETRY
 - id: span.gym.startup.start_head_server
@@ -45,6 +58,9 @@ groups:
   stability: development
   brief: >-
     Supervisor stage: starting the head server.
+  attributes:
+  - ref: nemo.gym.startup.stage
+    requirement_level: required
   annotations:
     constant: GYM_STARTUP_START_HEAD_SERVER
 - id: span.gym.startup.spawn_servers
@@ -53,6 +69,9 @@ groups:
   stability: development
   brief: >-
     Supervisor stage: spawning the server processes.
+  attributes:
+  - ref: nemo.gym.startup.stage
+    requirement_level: required
   annotations:
     constant: GYM_STARTUP_SPAWN_SERVERS
 - id: span.gym.startup.wait_for_head_server
@@ -61,6 +80,9 @@ groups:
   stability: development
   brief: >-
     Supervisor stage: waiting for the head server to answer.
+  attributes:
+  - ref: nemo.gym.startup.stage
+    requirement_level: required
   annotations:
     constant: GYM_STARTUP_WAIT_FOR_HEAD_SERVER
 - id: span.gym.startup.wait_for_servers
@@ -69,6 +91,9 @@ groups:
   stability: development
   brief: >-
     Supervisor stage: waiting for every managed server to answer a health probe.
+  attributes:
+  - ref: nemo.gym.startup.stage
+    requirement_level: required
   annotations:
     constant: GYM_STARTUP_WAIT_FOR_SERVERS
 - id: span.gym.startup.wait_for_model_endpoints
@@ -77,6 +102,9 @@ groups:
   stability: development
   brief: >-
     Supervisor stage: waiting for the model endpoints to become reachable.
+  attributes:
+  - ref: nemo.gym.startup.stage
+    requirement_level: required
   annotations:
     constant: GYM_STARTUP_WAIT_FOR_MODEL_ENDPOINTS
 - id: span.gym.startup.server
@@ -90,6 +118,13 @@ groups:
     One per server, a child of `gym.startup`. The server's own `gym.server.startup` span is its
     child, joined through a `traceparent` the supervisor passes in the environment. It ends with an
     error status if the server was not ready when startup was abandoned.
+  attributes:
+  - ref: nemo.gym.server.name
+    requirement_level: required
+  - ref: nemo.gym.server.type
+    requirement_level: required
+  - ref: nemo.gym.startup.outcome
+    requirement_level: required
   annotations:
     constant: GYM_STARTUP_SERVER
 - id: span.gym.server.startup
@@ -102,6 +137,14 @@ groups:
     was passed in. Its children are the stages below; they are contiguous and add up to this span.
     All of these spans are created after the fact with explicit timestamps, because telemetry is
     only initialised partway through startup.
+  attributes:
+  - ref: nemo.gym.server.name
+    requirement_level: required
+  - ref: nemo.gym.server.type
+    requirement_level:
+      conditionally_required: If the server's type is known.
+  - ref: nemo.gym.server.worker
+    requirement_level: required
   annotations:
     constant: GYM_SERVER_STARTUP
 - id: span.gym.server.startup.venv_setup
@@ -114,6 +157,16 @@ groups:
   note: >-
     Measured from timestamps the supervisor and the launch shell pass in the environment, so it is
     absent for a server started any other way.
+  attributes:
+  - ref: nemo.gym.startup.stage
+    requirement_level: required
+  - ref: nemo.gym.server.name
+    requirement_level: required
+  - ref: nemo.gym.server.type
+    requirement_level:
+      conditionally_required: If the server's type is known.
+  - ref: nemo.gym.server.worker
+    requirement_level: required
   annotations:
     constant: GYM_SERVER_STARTUP_VENV_SETUP
 - id: span.gym.server.startup.interpreter_start
@@ -123,6 +176,16 @@ groups:
   brief: >-
     Server stage: from the end of venv setup until the server's own code starts to run.
   note: Starts at the spawn time instead when the launch shell did not report the end of venv setup.
+  attributes:
+  - ref: nemo.gym.startup.stage
+    requirement_level: required
+  - ref: nemo.gym.server.name
+    requirement_level: required
+  - ref: nemo.gym.server.type
+    requirement_level:
+      conditionally_required: If the server's type is known.
+  - ref: nemo.gym.server.worker
+    requirement_level: required
   annotations:
     constant: GYM_SERVER_STARTUP_INTERPRETER_START
 - id: span.gym.server.startup.load_config
@@ -131,6 +194,16 @@ groups:
   stability: development
   brief: >-
     Server stage: loading the server's configuration.
+  attributes:
+  - ref: nemo.gym.startup.stage
+    requirement_level: required
+  - ref: nemo.gym.server.name
+    requirement_level: required
+  - ref: nemo.gym.server.type
+    requirement_level:
+      conditionally_required: If the server's type is known.
+  - ref: nemo.gym.server.worker
+    requirement_level: required
   annotations:
     constant: GYM_SERVER_STARTUP_LOAD_CONFIG
 - id: span.gym.server.startup.init_server
@@ -139,6 +212,16 @@ groups:
   stability: development
   brief: >-
     Server stage: constructing the server object.
+  attributes:
+  - ref: nemo.gym.startup.stage
+    requirement_level: required
+  - ref: nemo.gym.server.name
+    requirement_level: required
+  - ref: nemo.gym.server.type
+    requirement_level:
+      conditionally_required: If the server's type is known.
+  - ref: nemo.gym.server.worker
+    requirement_level: required
   annotations:
     constant: GYM_SERVER_STARTUP_INIT_SERVER
 - id: span.gym.server.startup.init_telemetry
@@ -147,6 +230,16 @@ groups:
   stability: development
   brief: >-
     Server stage: initialising telemetry in the server process.
+  attributes:
+  - ref: nemo.gym.startup.stage
+    requirement_level: required
+  - ref: nemo.gym.server.name
+    requirement_level: required
+  - ref: nemo.gym.server.type
+    requirement_level:
+      conditionally_required: If the server's type is known.
+  - ref: nemo.gym.server.worker
+    requirement_level: required
   annotations:
     constant: GYM_SERVER_STARTUP_INIT_TELEMETRY
 - id: span.gym.server.startup.setup_webserver
@@ -155,6 +248,16 @@ groups:
   stability: development
   brief: >-
     Server stage: building the web application.
+  attributes:
+  - ref: nemo.gym.startup.stage
+    requirement_level: required
+  - ref: nemo.gym.server.name
+    requirement_level: required
+  - ref: nemo.gym.server.type
+    requirement_level:
+      conditionally_required: If the server's type is known.
+  - ref: nemo.gym.server.worker
+    requirement_level: required
   annotations:
     constant: GYM_SERVER_STARTUP_SETUP_WEBSERVER
 - id: span.gym.server.startup.expose_tools_over_mcp
@@ -164,6 +267,16 @@ groups:
   brief: >-
     Server stage: exposing the server's tools over MCP.
   note: Only on servers configured to expose tools over MCP, which only resources servers are.
+  attributes:
+  - ref: nemo.gym.startup.stage
+    requirement_level: required
+  - ref: nemo.gym.server.name
+    requirement_level: required
+  - ref: nemo.gym.server.type
+    requirement_level:
+      conditionally_required: If the server's type is known.
+  - ref: nemo.gym.server.worker
+    requirement_level: required
   annotations:
     constant: GYM_SERVER_STARTUP_EXPOSE_TOOLS_OVER_MCP
 - id: span.gym.server.startup.configure_app
@@ -173,6 +286,16 @@ groups:
   brief: >-
     Server stage: installing middleware, session routing and request instrumentation on the
     application.
+  attributes:
+  - ref: nemo.gym.startup.stage
+    requirement_level: required
+  - ref: nemo.gym.server.name
+    requirement_level: required
+  - ref: nemo.gym.server.type
+    requirement_level:
+      conditionally_required: If the server's type is known.
+  - ref: nemo.gym.server.worker
+    requirement_level: required
   annotations:
     constant: GYM_SERVER_STARTUP_CONFIGURE_APP
 - id: span.gym.server.startup.uvicorn_startup
@@ -182,6 +305,16 @@ groups:
   brief: >-
     Server stage: from the end of application setup until the application's lifespan startup
     finishes, just before it accepts connections.
+  attributes:
+  - ref: nemo.gym.startup.stage
+    requirement_level: required
+  - ref: nemo.gym.server.name
+    requirement_level: required
+  - ref: nemo.gym.server.type
+    requirement_level:
+      conditionally_required: If the server's type is known.
+  - ref: nemo.gym.server.worker
+    requirement_level: required
   annotations:
     constant: GYM_SERVER_STARTUP_UVICORN_STARTUP
 - id: span.gym.server.startup.worker
@@ -192,6 +325,14 @@ groups:
   note: >-
     Each worker is a separate process that imports the server again and reports its own stages as
     children of this span.
+  attributes:
+  - ref: nemo.gym.server.name
+    requirement_level: required
+  - ref: nemo.gym.server.type
+    requirement_level:
+      conditionally_required: If the server's type is known.
+  - ref: nemo.gym.server.worker
+    requirement_level: required
   annotations:
     constant: GYM_SERVER_STARTUP_WORKER
 - id: span.gym.server.startup.worker.worker_start
@@ -202,6 +343,16 @@ groups:
     Worker stage: from the main process handing off to Uvicorn until the worker enters the server's
     entry point.
   note: Covers spawning the worker process and importing the server module.
+  attributes:
+  - ref: nemo.gym.startup.stage
+    requirement_level: required
+  - ref: nemo.gym.server.name
+    requirement_level: required
+  - ref: nemo.gym.server.type
+    requirement_level:
+      conditionally_required: If the server's type is known.
+  - ref: nemo.gym.server.worker
+    requirement_level: required
   annotations:
     constant: GYM_SERVER_STARTUP_WORKER_WORKER_START
 - id: span.gym.server.startup.worker.load_config
@@ -210,6 +361,16 @@ groups:
   stability: development
   brief: >-
     Worker stage: the work of `gym.server.startup.load_config`, timed in the worker process.
+  attributes:
+  - ref: nemo.gym.startup.stage
+    requirement_level: required
+  - ref: nemo.gym.server.name
+    requirement_level: required
+  - ref: nemo.gym.server.type
+    requirement_level:
+      conditionally_required: If the server's type is known.
+  - ref: nemo.gym.server.worker
+    requirement_level: required
   annotations:
     constant: GYM_SERVER_STARTUP_WORKER_LOAD_CONFIG
 - id: span.gym.server.startup.worker.init_server
@@ -218,6 +379,16 @@ groups:
   stability: development
   brief: >-
     Worker stage: the work of `gym.server.startup.init_server`, timed in the worker process.
+  attributes:
+  - ref: nemo.gym.startup.stage
+    requirement_level: required
+  - ref: nemo.gym.server.name
+    requirement_level: required
+  - ref: nemo.gym.server.type
+    requirement_level:
+      conditionally_required: If the server's type is known.
+  - ref: nemo.gym.server.worker
+    requirement_level: required
   annotations:
     constant: GYM_SERVER_STARTUP_WORKER_INIT_SERVER
 - id: span.gym.server.startup.worker.init_telemetry
@@ -226,6 +397,16 @@ groups:
   stability: development
   brief: >-
     Worker stage: the work of `gym.server.startup.init_telemetry`, timed in the worker process.
+  attributes:
+  - ref: nemo.gym.startup.stage
+    requirement_level: required
+  - ref: nemo.gym.server.name
+    requirement_level: required
+  - ref: nemo.gym.server.type
+    requirement_level:
+      conditionally_required: If the server's type is known.
+  - ref: nemo.gym.server.worker
+    requirement_level: required
   annotations:
     constant: GYM_SERVER_STARTUP_WORKER_INIT_TELEMETRY
 - id: span.gym.server.startup.worker.setup_webserver
@@ -234,6 +415,16 @@ groups:
   stability: development
   brief: >-
     Worker stage: the work of `gym.server.startup.setup_webserver`, timed in the worker process.
+  attributes:
+  - ref: nemo.gym.startup.stage
+    requirement_level: required
+  - ref: nemo.gym.server.name
+    requirement_level: required
+  - ref: nemo.gym.server.type
+    requirement_level:
+      conditionally_required: If the server's type is known.
+  - ref: nemo.gym.server.worker
+    requirement_level: required
   annotations:
     constant: GYM_SERVER_STARTUP_WORKER_SETUP_WEBSERVER
 - id: span.gym.server.startup.worker.configure_app
@@ -242,6 +433,16 @@ groups:
   stability: development
   brief: >-
     Worker stage: the work of `gym.server.startup.configure_app`, timed in the worker process.
+  attributes:
+  - ref: nemo.gym.startup.stage
+    requirement_level: required
+  - ref: nemo.gym.server.name
+    requirement_level: required
+  - ref: nemo.gym.server.type
+    requirement_level:
+      conditionally_required: If the server's type is known.
+  - ref: nemo.gym.server.worker
+    requirement_level: required
   annotations:
     constant: GYM_SERVER_STARTUP_WORKER_CONFIGURE_APP
 - id: span.gym.server.startup.worker.uvicorn_startup
@@ -250,6 +451,16 @@ groups:
   stability: development
   brief: >-
     Worker stage: the work of `gym.server.startup.uvicorn_startup`, timed in the worker process.
+  attributes:
+  - ref: nemo.gym.startup.stage
+    requirement_level: required
+  - ref: nemo.gym.server.name
+    requirement_level: required
+  - ref: nemo.gym.server.type
+    requirement_level:
+      conditionally_required: If the server's type is known.
+  - ref: nemo.gym.server.worker
+    requirement_level: required
   annotations:
     constant: GYM_SERVER_STARTUP_WORKER_UVICORN_STARTUP
 - id: span.gym.rollout.dispatch
@@ -262,6 +473,20 @@ groups:
     than parented by it. The agent's `gym.rollout` span and everything below it join this trace
     through the `traceparent` on the call. Under an embedder's trace, such as a NeMo-RL run, the
     dispatch nests instead of starting a new trace.
+  attributes:
+  - ref: nemo.gym.rollout.dispatch.name
+    requirement_level: required
+  - ref: nemo.gym.http.destination.server.name
+    requirement_level: required
+  - ref: nemo.gym.rollout.id
+    requirement_level:
+      conditionally_required: If the row carries a rollout id.
+  - ref: nemo.gym.rollout.repeat
+    requirement_level:
+      conditionally_required: If the row carries an integer rollout index.
+  - ref: nemo.gym.task.id
+    requirement_level:
+      conditionally_required: If the row carries a task id.
   annotations:
     constant: GYM_ROLLOUT_DISPATCH
 - id: span.gym.rollout
@@ -273,6 +498,12 @@ groups:
   note: >-
     The span the rest of a rollout hangs off. The model calls and verifications it triggers become
     its descendants across process boundaries.
+  attributes:
+  - ref: nemo.gym.server.name
+    requirement_level: required
+  - ref: nemo.gym.rollout.id
+    requirement_level:
+      conditionally_required: If a rollout id is current when the request arrives.
   annotations:
     constant: GYM_ROLLOUT
 - id: span.gym.agent.responses
@@ -280,6 +511,12 @@ groups:
   span_kind: internal
   stability: development
   brief: One call to an agent server's `/v1/responses` endpoint.
+  attributes:
+  - ref: nemo.gym.server.name
+    requirement_level: required
+  - ref: nemo.gym.rollout.id
+    requirement_level:
+      conditionally_required: If a rollout id is current when the request arrives.
   annotations:
     constant: GYM_AGENT_RESPONSES
 - id: span.gym.model.chat_completions
@@ -287,6 +524,12 @@ groups:
   span_kind: internal
   stability: development
   brief: One call to a model server's `/v1/chat/completions` endpoint.
+  attributes:
+  - ref: nemo.gym.server.name
+    requirement_level: required
+  - ref: nemo.gym.rollout.id
+    requirement_level:
+      conditionally_required: If a rollout id is current when the request arrives.
   annotations:
     constant: GYM_MODEL_CHAT_COMPLETIONS
 - id: span.gym.model.responses
@@ -294,6 +537,12 @@ groups:
   span_kind: internal
   stability: development
   brief: One call to a model server's `/v1/responses` endpoint.
+  attributes:
+  - ref: nemo.gym.server.name
+    requirement_level: required
+  - ref: nemo.gym.rollout.id
+    requirement_level:
+      conditionally_required: If a rollout id is current when the request arrives.
   annotations:
     constant: GYM_MODEL_RESPONSES
 - id: span.gym.verify
@@ -304,6 +553,16 @@ groups:
   note: >-
     The span's status says whether the verification call completed, not whether the task passed: a
     verifier that correctly scores an answer as wrong ends normally.
+  attributes:
+  - ref: nemo.gym.server.name
+    requirement_level: required
+  - ref: nemo.gym.rollout.id
+    requirement_level:
+      conditionally_required: If a rollout id is current when the request arrives.
+  - ref: nemo.gym.rollout.reward
+    requirement_level:
+      conditionally_required: >-
+        Unless the sample is masked or the result has no finite numeric reward.
   annotations:
     constant: GYM_VERIFY
 - id: span.gym.sandbox.request
@@ -314,6 +573,24 @@ groups:
   note: >-
     A zero-length span that gives the request an identity even if provisioning never succeeds. It
     carries the requested resources.
+  attributes:
+  - ref: nemo.gym.sandbox.provider
+    requirement_level: required
+  - ref: nemo.gym.sandbox.request.id
+    requirement_level: required
+  - ref: nemo.gym.sandbox.requested.count
+    requirement_level: required
+  - ref: nemo.gym.sandbox.requested.sidecar_count
+    requirement_level: required
+  - ref: nemo.gym.sandbox.requested.cpu
+    requirement_level:
+      conditionally_required: If the request declares one.
+  - ref: nemo.gym.sandbox.requested.memory_mib
+    requirement_level:
+      conditionally_required: If the request declares one.
+  - ref: nemo.gym.sandbox.requested.disk_gib
+    requirement_level:
+      conditionally_required: If the request declares one.
   annotations:
     constant: GYM_SANDBOX_REQUEST
 - id: span.gym.sandbox.start
@@ -321,6 +598,27 @@ groups:
   span_kind: internal
   stability: development
   brief: Creating a sandbox through its provider.
+  attributes:
+  - ref: nemo.gym.sandbox.provider
+    requirement_level: required
+  - ref: nemo.gym.sandbox.request.id
+    requirement_level: required
+  - ref: nemo.gym.sandbox.id
+    requirement_level:
+      conditionally_required: If the provider created the sandbox.
+  - ref: nemo.gym.sandbox.requested.count
+    requirement_level: required
+  - ref: nemo.gym.sandbox.requested.sidecar_count
+    requirement_level: required
+  - ref: nemo.gym.sandbox.requested.cpu
+    requirement_level:
+      conditionally_required: If the request declares one.
+  - ref: nemo.gym.sandbox.requested.memory_mib
+    requirement_level:
+      conditionally_required: If the request declares one.
+  - ref: nemo.gym.sandbox.requested.disk_gib
+    requirement_level:
+      conditionally_required: If the request declares one.
   annotations:
     constant: GYM_SANDBOX_START
 - id: span.gym.sandbox.exec
@@ -331,6 +629,21 @@ groups:
   note: >-
     The command itself is deliberately not recorded: in a code-execution environment it is model
     output or task content.
+  attributes:
+  - ref: nemo.gym.sandbox.provider
+    requirement_level: required
+  - ref: nemo.gym.sandbox.id
+    requirement_level:
+      conditionally_required: If the command returned a result.
+  - ref: nemo.gym.sandbox.return_code
+    requirement_level:
+      conditionally_required: If the command returned a result.
+  - ref: nemo.gym.sandbox.error_type
+    requirement_level:
+      conditionally_required: If the command's result reports an error.
+  - ref: nemo.gym.rollout.id
+    requirement_level:
+      conditionally_required: If a rollout id is current when the operation runs.
   annotations:
     constant: GYM_SANDBOX_EXEC
 - id: span.gym.sandbox.upload
@@ -339,6 +652,21 @@ groups:
   stability: development
   brief: Copying one file from the host into a sandbox.
   note: Paths are not recorded, for the same reason commands are not.
+  attributes:
+  - ref: nemo.gym.sandbox.provider
+    requirement_level: required
+  - ref: nemo.gym.sandbox.id
+    requirement_level: required
+  - ref: nemo.gym.sandbox.transfer.size_bytes
+    requirement_level:
+      conditionally_required: If the transfer finished and the local file's size could be read.
+  - ref: nemo.gym.sandbox.request.id
+    requirement_level:
+      conditionally_required: >-
+        If this handle started the sandbox; a handle that only connected to one has none.
+  - ref: nemo.gym.rollout.id
+    requirement_level:
+      conditionally_required: If a rollout id is current when the operation runs.
   annotations:
     constant: GYM_SANDBOX_UPLOAD
 - id: span.gym.sandbox.download
@@ -347,6 +675,21 @@ groups:
   stability: development
   brief: Copying one file from a sandbox to the host.
   note: Paths are not recorded, for the same reason commands are not.
+  attributes:
+  - ref: nemo.gym.sandbox.provider
+    requirement_level: required
+  - ref: nemo.gym.sandbox.id
+    requirement_level: required
+  - ref: nemo.gym.sandbox.transfer.size_bytes
+    requirement_level:
+      conditionally_required: If the transfer finished and the local file's size could be read.
+  - ref: nemo.gym.sandbox.request.id
+    requirement_level:
+      conditionally_required: >-
+        If this handle started the sandbox; a handle that only connected to one has none.
+  - ref: nemo.gym.rollout.id
+    requirement_level:
+      conditionally_required: If a rollout id is current when the operation runs.
   annotations:
     constant: GYM_SANDBOX_DOWNLOAD
 - id: span.gym.sandbox.stop
@@ -354,6 +697,18 @@ groups:
   span_kind: internal
   stability: development
   brief: Stopping a sandbox through its provider.
+  attributes:
+  - ref: nemo.gym.sandbox.provider
+    requirement_level: required
+  - ref: nemo.gym.sandbox.id
+    requirement_level: required
+  - ref: nemo.gym.sandbox.request.id
+    requirement_level:
+      conditionally_required: >-
+        If this handle started the sandbox; a handle that only connected to one has none.
+  - ref: nemo.gym.rollout.id
+    requirement_level:
+      conditionally_required: If a rollout id is current when the operation runs.
   annotations:
     constant: GYM_SANDBOX_STOP
 - id: span.gym.sandbox.resource.allocation
@@ -364,6 +719,45 @@ groups:
   note: >-
     Emitted by the sandbox's resource sampler when it starts. The allocation is carried as
     attributes, so the span is a record rather than timed work; its duration is the provider call.
+  attributes:
+  - ref: nemo.gym.sandbox.provider
+    requirement_level: required
+  - ref: nemo.gym.sandbox.id
+    requirement_level: required
+  - ref: nemo.gym.sandbox.request.id
+    requirement_level: required
+  - ref: nemo.gym.sandbox.resource.final
+    requirement_level: required
+  - ref: nemo.gym.sandbox.resource.status
+    requirement_level:
+      conditionally_required: Unless the reading was cancelled.
+  - ref: nemo.gym.sandbox.resource.error_type
+    requirement_level:
+      conditionally_required: If the status is `unavailable`.
+  - ref: nemo.gym.sandbox.allocation.source
+    requirement_level:
+      conditionally_required: If the provider returned an allocation.
+  - ref: nemo.gym.sandbox.allocation.component_count
+    requirement_level:
+      conditionally_required: If the provider returned an allocation.
+  - ref: nemo.gym.sandbox.allocation.designator.kind
+    requirement_level:
+      conditionally_required: If the allocation names a designator.
+  - ref: nemo.gym.sandbox.allocation.designator.id
+    requirement_level:
+      conditionally_required: If the allocation names a designator.
+  - ref: nemo.gym.sandbox.allocation.designator.scope
+    requirement_level:
+      conditionally_required: If the designator has a scope.
+  - ref: nemo.gym.sandbox.allocation.host.kind
+    requirement_level:
+      conditionally_required: If the allocation names a host.
+  - ref: nemo.gym.sandbox.allocation.host.id
+    requirement_level:
+      conditionally_required: If the allocation names a host.
+  - ref: nemo.gym.sandbox.allocation.host.scope
+    requirement_level:
+      conditionally_required: If the host has a scope.
   annotations:
     constant: GYM_SANDBOX_RESOURCE_ALLOCATION
 - id: span.gym.sandbox.resource.sample
@@ -375,6 +769,21 @@ groups:
     Emitted on an interval, ten seconds by default, for as long as the sandbox runs, and only while
     traces are exported. The reading is carried as attributes; the span's duration is the provider
     call. By count these are among the most numerous Gym spans.
+  attributes:
+  - ref: nemo.gym.sandbox.provider
+    requirement_level: required
+  - ref: nemo.gym.sandbox.id
+    requirement_level: required
+  - ref: nemo.gym.sandbox.request.id
+    requirement_level: required
+  - ref: nemo.gym.sandbox.resource.final
+    requirement_level: required
+  - ref: nemo.gym.sandbox.resource.status
+    requirement_level:
+      conditionally_required: Unless the reading was cancelled.
+  - ref: nemo.gym.sandbox.resource.error_type
+    requirement_level:
+      conditionally_required: If the status is `unavailable`.
   annotations:
     constant: GYM_SANDBOX_RESOURCE_SAMPLE
 - id: span.gym.checkpoint.coordinate.prepare
@@ -387,6 +796,18 @@ groups:
     first kind that is not ready by the deadline. Each kind is a child span. Like every
     `gym.checkpoint.*` span, it is emitted only when the `checkpoint` span group is enabled, which
     no preset but `all` does.
+  attributes:
+  - ref: nemo.gym.checkpoint.id
+    requirement_level: required
+  - ref: nemo.gym.checkpoint.participant_kind
+    requirement_level: required
+  - ref: nemo.gym.checkpoint.instance
+    requirement_level: required
+  - ref: nemo.gym.checkpoint.participants
+    requirement_level: required
+  - ref: nemo.gym.checkpoint.prepared
+    requirement_level:
+      conditionally_required: Unless the prepare raised before it had a result.
   annotations:
     constant: GYM_CHECKPOINT_COORDINATE_PREPARE
 - id: span.gym.checkpoint.coordinate.prepare.environment
@@ -394,6 +815,9 @@ groups:
   span_kind: internal
   stability: development
   brief: The prepare stage for the environment servers.
+  attributes:
+  - ref: nemo.gym.checkpoint.participants
+    requirement_level: required
   annotations:
     constant: GYM_CHECKPOINT_COORDINATE_PREPARE_ENVIRONMENT
 - id: span.gym.checkpoint.coordinate.prepare.model
@@ -401,6 +825,9 @@ groups:
   span_kind: internal
   stability: development
   brief: The prepare stage for the model servers.
+  attributes:
+  - ref: nemo.gym.checkpoint.participants
+    requirement_level: required
   annotations:
     constant: GYM_CHECKPOINT_COORDINATE_PREPARE_MODEL
 - id: span.gym.checkpoint.coordinate.prepare.agent
@@ -408,6 +835,9 @@ groups:
   span_kind: internal
   stability: development
   brief: The prepare stage for the agent servers.
+  attributes:
+  - ref: nemo.gym.checkpoint.participants
+    requirement_level: required
   annotations:
     constant: GYM_CHECKPOINT_COORDINATE_PREPARE_AGENT
 - id: span.gym.checkpoint.coordinate.prepare.resources
@@ -415,6 +845,9 @@ groups:
   span_kind: internal
   stability: development
   brief: The prepare stage for the resources servers.
+  attributes:
+  - ref: nemo.gym.checkpoint.participants
+    requirement_level: required
   annotations:
     constant: GYM_CHECKPOINT_COORDINATE_PREPARE_RESOURCES
 - id: span.gym.checkpoint.coordinate.commit
@@ -423,6 +856,17 @@ groups:
   stability: development
   brief: >-
     The controller having every participant write its state for the episodes that will continue.
+  attributes:
+  - ref: nemo.gym.checkpoint.id
+    requirement_level: required
+  - ref: nemo.gym.checkpoint.participant_kind
+    requirement_level: required
+  - ref: nemo.gym.checkpoint.instance
+    requirement_level: required
+  - ref: nemo.gym.checkpoint.participants
+    requirement_level: required
+  - ref: nemo.gym.checkpoint.episodes
+    requirement_level: required
   annotations:
     constant: GYM_CHECKPOINT_COORDINATE_COMMIT
 - id: span.gym.checkpoint.coordinate.renew
@@ -430,6 +874,15 @@ groups:
   span_kind: internal
   stability: development
   brief: The controller extending every participant's lease while a checkpoint is being published.
+  attributes:
+  - ref: nemo.gym.checkpoint.id
+    requirement_level: required
+  - ref: nemo.gym.checkpoint.participant_kind
+    requirement_level: required
+  - ref: nemo.gym.checkpoint.instance
+    requirement_level: required
+  - ref: nemo.gym.checkpoint.participants
+    requirement_level: required
   annotations:
     constant: GYM_CHECKPOINT_COORDINATE_RENEW
 - id: span.gym.checkpoint.coordinate.resume
@@ -438,6 +891,15 @@ groups:
   stability: development
   brief: The controller reopening every participant after a checkpoint.
   note: Also what aborts a checkpoint that was not published.
+  attributes:
+  - ref: nemo.gym.checkpoint.id
+    requirement_level: required
+  - ref: nemo.gym.checkpoint.participant_kind
+    requirement_level: required
+  - ref: nemo.gym.checkpoint.instance
+    requirement_level: required
+  - ref: nemo.gym.checkpoint.participants
+    requirement_level: required
   annotations:
     constant: GYM_CHECKPOINT_COORDINATE_RESUME
 - id: span.gym.checkpoint.coordinate.retire
@@ -446,6 +908,17 @@ groups:
   stability: development
   brief: The controller stopping a set of attempts on every participant and releasing their state.
   note: Their rollouts restart from input.
+  attributes:
+  - ref: nemo.gym.checkpoint.id
+    requirement_level: required
+  - ref: nemo.gym.checkpoint.participant_kind
+    requirement_level: required
+  - ref: nemo.gym.checkpoint.instance
+    requirement_level: required
+  - ref: nemo.gym.checkpoint.participants
+    requirement_level: required
+  - ref: nemo.gym.checkpoint.episodes
+    requirement_level: required
   annotations:
     constant: GYM_CHECKPOINT_COORDINATE_RETIRE
 - id: span.gym.checkpoint.coordinate.forget
@@ -454,5 +927,16 @@ groups:
   stability: development
   brief: >-
     The controller clearing the record of retired attempts for rollouts that are finished for good.
+  attributes:
+  - ref: nemo.gym.checkpoint.id
+    requirement_level: required
+  - ref: nemo.gym.checkpoint.participant_kind
+    requirement_level: required
+  - ref: nemo.gym.checkpoint.instance
+    requirement_level: required
+  - ref: nemo.gym.checkpoint.participants
+    requirement_level: required
+  - ref: nemo.gym.checkpoint.rollouts
+    requirement_level: required
   annotations:
     constant: GYM_CHECKPOINT_COORDINATE_FORGET
