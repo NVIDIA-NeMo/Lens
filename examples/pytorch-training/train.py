@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import warnings
 from concurrent.futures import Future
 from dataclasses import dataclass
 from pathlib import Path
@@ -57,6 +58,7 @@ from torch.utils.data import DataLoader, TensorDataset
 from nemo.lens import NemoLensConfig, setup_telemetry, span_cm
 from nemo.lens.semconv.attributes import (
     NV_DL_MEASUREMENT_DOMAIN,
+    NV_DL_RANK,
     NV_DL_TRAINING_CHECKPOINT_LAST_ITERATION_STEP,
     NV_DL_TRAINING_CHECKPOINT_SOURCE_ITERATION,
     NV_DL_TRAINING_CHECKPOINT_SOURCE_PATH,
@@ -72,6 +74,7 @@ from nemo.lens.semconv.attributes import (
     NV_DL_TRAINING_OPTIMIZER_UPDATE_SUCCESSFUL,
     NV_DL_TRAINING_RESUME_ITERATION,
     NV_DL_TRAINING_STEP,
+    NV_DL_WORLD_SIZE,
 )
 from nemo.lens.semconv.events import NV_DL_TRAINING_NUMERICS, NV_DL_TRAINING_OBJECTIVE
 from nemo.lens.semconv.spans import (
@@ -92,6 +95,12 @@ from nemo.lens.semconv.spans import (
     NV_DL_TRAINING_STARTUP_DATALOADER,
     NV_DL_TRAINING_STARTUP_MODEL_INIT,
 )
+
+# A single process with no process group, so DCP warns on every save and load that
+# it is assuming one; and DCP's filesystem writer still calls the deprecated
+# TypedStorage API. Neither is actionable from this example.
+warnings.filterwarnings("ignore", message="torch.distributed is disabled", category=UserWarning)
+warnings.filterwarnings("ignore", message="TypedStorage is deprecated", category=UserWarning)
 
 SERVICE = "nv.dl.training"
 LATEST_FILE = "latest"
@@ -259,7 +268,7 @@ def _train_iteration(
             {
                 NV_DL_TRAINING_STEP: step,
                 NV_DL_TRAINING_OBJECTIVE_NAME: OBJECTIVE,
-                NV_DL_TRAINING_OBJECTIVE_VALUE: loss.item(),
+                NV_DL_TRAINING_OBJECTIVE_VALUE: loss.detach().item(),
                 NV_DL_MEASUREMENT_DOMAIN: "local",
             },
         )
@@ -355,8 +364,11 @@ def main() -> None:
         metrics_enabled=False,
         logs_enabled=False,
         exporter="otlp" if os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT") else "console",
+        # Every span here is opened with span_cm, which no span group gates.
+        span_groups="",
     )
-    handle = setup_telemetry(config)
+    # One process, so it is rank 0 of 1.
+    handle = setup_telemetry(config, resource_attributes={NV_DL_RANK: 0, NV_DL_WORLD_SIZE: 1})
     try:
         run_training(
             handle.tracer,
