@@ -4,7 +4,9 @@
 # pending review by a NeMo-Gym owner.
 #
 # Recorded: names that NeMo-Gym's provider-independent code sets under a fixed key and that
-# production spans carry.
+# production spans carry. gym_spans.yaml records only some of the spans NeMo-Gym emits, so a
+# note here can name a span that file leaves out, and an attribute can be referenced by no
+# recorded span.
 #
 # Not here:
 # - Keys a sandbox provider sets on its own: `nemo.gym.sandbox.sample.*` and

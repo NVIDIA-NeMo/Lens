@@ -93,27 +93,35 @@ names they read. The `nv.dl.*` spans are framework-neutral and spelled as
 producers emit them today. Goodput scoring buckets time by these names, so
 renaming one is a cross-repository change (see `semconv/model/README.md`).
 
-The registry also records the span names NeMo-RL and NeMo-Gym emit, limited to
-the ones seen in production:
+The registry also records span names from NeMo-RL and NeMo-Gym, limited to the
+ones that bound a unit of work every post-training framework has. Spans for a
+framework's own implementation stay in that framework:
 
 ```python
 from nemo.lens.semconv.attributes import NEMO_GYM_ROLLOUT_ID, RL_BUCKET, RL_ITERATION
 from nemo.lens.semconv.spans import GYM_ROLLOUT, RL_SC_POLICY_TRAINING, RL_SFT_V2_STEP
 ```
 
-- `rl.*` spans cover the single-controller RL loop and SFT v2. A leaf span carries
-  `rl.bucket` (`productive`, `overhead` or `idle`); a span that wraps other spans
-  carries none, so summing durations by bucket within one process never counts
-  time twice. Worker processes emit bucketed leaves at the same time as the
-  controller, so sum per process: a total across processes exceeds the wall clock.
-- `gym.*` spans cover server startup, rollouts, sandbox operations and
-  partial-rollout checkpoint coordination. Each references the `nemo.gym.*`
-  attributes it carries, such as `nemo.gym.rollout.id`, which joins the spans of
-  one rollout across servers.
+- `rl.*` spans cover the run, startup and model load, the step and its phases,
+  rollouts, the hand-off of experience, checkpoints, validation and waits, for
+  the single-controller RL loop and SFT v2, plus the reward and validation spans
+  of the GRPO and PPO loops. A leaf span carries `rl.bucket` (`productive`,
+  `overhead` or `idle`); a span that wraps other spans carries none, so summing
+  durations by bucket within one process never counts time twice. Worker
+  processes emit bucketed leaves at the same time as the controller, so sum per
+  process: a total across processes exceeds the wall clock. A leaf's record also
+  states its bucket as `annotations.bucket`, for a reader of the registry; the
+  attribute on the emitted span is what a rollup reads.
+- `gym.*` spans cover the run, startup, the rollout and its dispatch, creating
+  and stopping a sandbox, running a command in it, model calls, verification and
+  the checkpoint commit. Each references the `nemo.gym.*` attributes it carries,
+  such as `nemo.gym.rollout.id`, which joins the spans of one rollout across
+  servers. None carries `rl.bucket`.
 
 These names belong to NeMo-RL and NeMo-Gym. The registry records them so that a
 consumer scoring goodput reads the same spelling the producer emits; it does not
-decide them.
+decide them. One name is the exception: `rl.weight_sync` is reserved for the
+policy-to-rollout weight transfer, which no producer gives a span today.
 
 ## Namespace Conventions
 

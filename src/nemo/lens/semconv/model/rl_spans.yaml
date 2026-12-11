@@ -1,14 +1,30 @@
-# rl.* span names: what NeMo-RL emits for RL (the single-controller loop) and for SFT v2.
-# Spelled as the producer emits them today, checked against production traces and against
-# NeMo-RL at commit 8f3e37fc. Only names seen in production are recorded: NeMo-RL defines
-# more (PPO, DPO, the sync GRPO loop) that no production job has emitted. The attributes
-# these spans reference are defined in rl.yaml.
+# rl.* span names: the NeMo-RL spans that bound a unit of work every post-training framework
+# has — a run, a step, the policy update, a rollout, a hand-off of experience, a checkpoint, a
+# validation pass, a wait. Spelled as NeMo-RL emits them. NeMo-RL emits more than is recorded:
+# spans for its own implementation (the setup phases, transfer-queue housekeeping, loader
+# construction) are NeMo-RL's to name and change, and are left out. The attributes these spans
+# reference are defined in rl.yaml.
+#
+# Where a name comes from, which its note repeats when it is not the first kind:
+#   - seen in production traces and checked against NeMo-RL at commit 8f3e37fc: the single
+#     controller (`rl.sc.*`), SFT v2 (`rl.sft_v2.*`) and the names they share;
+#   - emitted by NeMo-RL's GRPO and PPO loops (commit 492e1b7c) and not seen in production
+#     traces: `rl.grpo.reward_calculation`, `rl.ppo.reward_calculation`, `rl.grpo.evaluate`,
+#     `rl.ppo.evaluate`. The single controller has no span for either unit of work;
+#   - reserved, emitted by no producer: `rl.weight_sync`.
 #
 # Two terms the notes rely on, both NeMo-RL's own:
 #   umbrella  a span that wraps other spans. It carries no `rl.bucket`, so a goodput rollup
 #             that sums durations by bucket never counts it.
 #   leaf      a span charged to exactly one bucket (`productive`, `overhead` or `idle`)
 #             through its `rl.bucket` attribute.
+#
+# A leaf's record also states its bucket, as `annotations.bucket`, so the registry can be read
+# without parsing notes. A record has it exactly when it references `rl.bucket`; a record
+# without one has no bucket, not a default one. It is the bucket NeMo-RL assigns the span's
+# group, and the `rl.bucket` attribute on the emitted span is what a rollup reads. The two can
+# differ: a per-prompt `rl.data_plane.put` carries none, and a leaf inside a validation pass is
+# charged to `overhead` whatever its group.
 #
 # Bucketed durations add up only within one process. A leaf emitted by a worker (a loader
 # owner, a generation or policy worker) runs at the same time as the controller's leaves, so
@@ -33,44 +49,6 @@ groups:
     measure it.
   annotations:
     constant: RL_STARTUP
-- id: span.rl.setup.ray_init
-  type: span
-  span_kind: internal
-  stability: development
-  brief: Attaching to or starting the Ray cluster.
-  note: >-
-    Emitted by `init_ray()` itself, so every launcher gets it without opting in. Attaching to a
-    running cluster and booting a new one differ by tens of seconds, which is the usual reason two
-    otherwise identical runs disagree on time to first step.
-  annotations:
-    constant: RL_SETUP_RAY_INIT
-- id: span.rl.setup.tokenizer
-  type: span
-  span_kind: internal
-  stability: development
-  brief: Loading the tokenizer.
-  note: Opened under the same name by the single-controller, GRPO and SFT v2 launchers.
-  annotations:
-    constant: RL_SETUP_TOKENIZER
-- id: span.rl.setup.nemo_gym_config
-  type: span
-  span_kind: internal
-  stability: development
-  brief: Building the NeMo-Gym configuration.
-  note: Single-controller launcher only, and only when the run uses a NeMo-Gym environment.
-  annotations:
-    constant: RL_SETUP_NEMO_GYM_CONFIG
-- id: span.rl.setup.workers
-  type: span
-  span_kind: internal
-  stability: development
-  brief: Building the generation and training workers.
-  note: >-
-    Usually the largest startup phase. The model loads it waits on — `rl.vllm.load_model` and
-    `rl.policy.load_model` — run in the worker processes and are root spans of separate traces, so
-    they do not appear as children here.
-  annotations:
-    constant: RL_SETUP_WORKERS
 - id: span.rl.policy.load_model
   type: span
   span_kind: internal
@@ -161,6 +139,7 @@ groups:
     requirement_level: required
   annotations:
     constant: RL_SC_LOGPROB_INFERENCE_PREP
+    bucket: overhead
 - id: span.rl.sc.policy_and_reference_logprobs
   type: span
   span_kind: internal
@@ -176,6 +155,7 @@ groups:
     requirement_level: required
   annotations:
     constant: RL_SC_POLICY_AND_REFERENCE_LOGPROBS
+    bucket: overhead
 - id: span.rl.sc.advantage_calculation
   type: span
   span_kind: internal
@@ -189,6 +169,7 @@ groups:
     requirement_level: required
   annotations:
     constant: RL_SC_ADVANTAGE_CALCULATION
+    bucket: overhead
 - id: span.rl.sc.training_prep
   type: span
   span_kind: internal
@@ -202,6 +183,7 @@ groups:
     requirement_level: required
   annotations:
     constant: RL_SC_TRAINING_PREP
+    bucket: overhead
 - id: span.rl.sc.policy_training
   type: span
   span_kind: internal
@@ -218,6 +200,7 @@ groups:
     requirement_level: required
   annotations:
     constant: RL_SC_POLICY_TRAINING
+    bucket: productive
 - id: span.rl.sc.policy_optimizer_step
   type: span
   span_kind: internal
@@ -233,6 +216,7 @@ groups:
     requirement_level: required
   annotations:
     constant: RL_SC_POLICY_OPTIMIZER_STEP
+    bucket: productive
 - id: span.rl.sc.checkpointing
   type: span
   span_kind: internal
@@ -250,6 +234,7 @@ groups:
     requirement_level: required
   annotations:
     constant: RL_SC_CHECKPOINTING
+    bucket: overhead
 - id: span.rl.sc.rollout_checkpoint.save
   type: span
   span_kind: internal
@@ -280,6 +265,70 @@ groups:
     `gym_spans.yaml`.
   annotations:
     constant: RL_GYM_RUN_ROLLOUTS
+- id: span.rl.grpo.reward_calculation
+  type: span
+  span_kind: internal
+  stability: development
+  brief: >-
+    The GRPO loop deriving per-prompt baselines and reward statistics from the rollouts' rewards.
+  note: >-
+    Leaf, charged to `productive`: NeMo-RL files its reward group under that bucket. Emitted by the
+    GRPO loop, not by the single controller, whose step has no span for this work. Not seen in
+    production traces.
+  attributes:
+  - ref: rl.bucket
+    requirement_level: required
+  - ref: rl.iteration
+    requirement_level: required
+  annotations:
+    constant: RL_GRPO_REWARD_CALCULATION
+    bucket: productive
+- id: span.rl.ppo.reward_calculation
+  type: span
+  span_kind: internal
+  stability: development
+  brief: The PPO loop reading the rollouts' rewards out of the batch.
+  note: >-
+    Leaf, charged to `productive`, as `rl.grpo.reward_calculation` is. It covers reading the
+    rewards only; the PPO loop computes advantages outside this span. Not seen in production
+    traces.
+  attributes:
+  - ref: rl.bucket
+    requirement_level: required
+  - ref: rl.iteration
+    requirement_level: required
+  annotations:
+    constant: RL_PPO_REWARD_CALCULATION
+    bucket: productive
+- id: span.rl.grpo.evaluate
+  type: span
+  span_kind: internal
+  stability: development
+  brief: One validation pass of the GRPO loop.
+  note: >-
+    Umbrella, with no bucket of its own. It reclassifies what it wraps: a leaf opened inside it is
+    charged to `overhead` whatever its group, because validation tokens are scored and thrown away
+    and advance no weights. One helper names it `rl.<algorithm>.evaluate`, so NeMo-RL's other loops
+    emit the same span under their own algorithm; only GRPO's and PPO's are recorded. Not seen in
+    production traces.
+  attributes:
+  - ref: rl.iteration
+    requirement_level: required
+  annotations:
+    constant: RL_GRPO_EVALUATE
+- id: span.rl.ppo.evaluate
+  type: span
+  span_kind: internal
+  stability: development
+  brief: One validation pass of the PPO loop.
+  note: >-
+    Umbrella, with no bucket of its own, and it reclassifies what it wraps as `rl.grpo.evaluate`
+    does. Not seen in production traces.
+  attributes:
+  - ref: rl.iteration
+    requirement_level: required
+  annotations:
+    constant: RL_PPO_EVALUATE
 - id: span.rl.idle.buffer_starvation
   type: span
   span_kind: internal
@@ -301,6 +350,7 @@ groups:
     requirement_level: required
   annotations:
     constant: RL_IDLE_BUFFER_STARVATION
+    bucket: idle
 - id: span.rl.idle.refit_bubble
   type: span
   span_kind: internal
@@ -309,7 +359,8 @@ groups:
   note: >-
     Leaf, charged to `idle`. Named from the efficiency category `idle/refit_bubble`, as
     `rl.idle.buffer_starvation` is. Opened from two call sites. This is the only span covering the
-    policy-to-rollout weight transfer; the transfer has no span of its own.
+    policy-to-rollout weight transfer; the transfer has no span of its own, and `rl.weight_sync` is
+    the name reserved for one.
   attributes:
   - ref: rl.bucket
     requirement_level: required
@@ -319,17 +370,20 @@ groups:
     requirement_level: required
   annotations:
     constant: RL_IDLE_REFIT_BUBBLE
-- id: span.rl.data_plane.register
+    bucket: idle
+- id: span.rl.weight_sync
   type: span
   span_kind: internal
   stability: development
-  brief: Registering a partition with the transfer queue.
-  note: Leaf, charged to `overhead`.
-  attributes:
-  - ref: rl.bucket
-    requirement_level: required
+  brief: Publishing updated weights from the trainer to the generation workers.
+  note: >-
+    Reserved: no producer emits this name. NeMo-RL times the transfer under the timer key
+    `weight_sync` and opens no span for it; the trainer's wait around the transfer is the `idle`
+    leaf `rl.idle.refit_bubble`. Recorded so that a producer adding the span spells it this way. No
+    bucket is assigned. None has been decided, and a span over the transfer would overlap
+    `rl.idle.refit_bubble`, so charging both would count that wall clock twice.
   annotations:
-    constant: RL_DATA_PLANE_REGISTER
+    constant: RL_WEIGHT_SYNC
 - id: span.rl.data_plane.put
   type: span
   span_kind: internal
@@ -354,6 +408,7 @@ groups:
         If the operation runs inside a training step in the controller process.
   annotations:
     constant: RL_DATA_PLANE_PUT
+    bucket: overhead
 - id: span.rl.data_plane.get
   type: span
   span_kind: internal
@@ -372,36 +427,7 @@ groups:
         If the operation runs inside a training step in the controller process.
   annotations:
     constant: RL_DATA_PLANE_GET
-- id: span.rl.data_plane.list_sample_ids
-  type: span
-  span_kind: internal
-  stability: development
-  brief: Listing the sample ids held in a partition.
-  note: Leaf, charged to `overhead`.
-  attributes:
-  - ref: rl.bucket
-    requirement_level: required
-  - ref: rl.iteration
-    requirement_level:
-      conditionally_required: >-
-        If the operation runs inside a training step in the controller process.
-  annotations:
-    constant: RL_DATA_PLANE_LIST_SAMPLE_IDS
-- id: span.rl.data_plane.clear
-  type: span
-  span_kind: internal
-  stability: development
-  brief: Clearing samples from a partition.
-  note: Leaf, charged to `overhead`.
-  attributes:
-  - ref: rl.bucket
-    requirement_level: required
-  - ref: rl.iteration
-    requirement_level:
-      conditionally_required: >-
-        If the operation runs inside a training step in the controller process.
-  annotations:
-    constant: RL_DATA_PLANE_CLEAR
+    bucket: overhead
 - id: span.rl.data_plane.capture_checkpoint
   type: span
   span_kind: internal
@@ -417,6 +443,7 @@ groups:
         If the operation runs inside a training step in the controller process.
   annotations:
     constant: RL_DATA_PLANE_CAPTURE_CHECKPOINT
+    bucket: overhead
 - id: span.rl.data_plane.save_checkpoint
   type: span
   span_kind: internal
@@ -432,6 +459,7 @@ groups:
         If the operation runs inside a training step in the controller process.
   annotations:
     constant: RL_DATA_PLANE_SAVE_CHECKPOINT
+    bucket: overhead
 - id: span.rl.data_plane.load_checkpoint
   type: span
   span_kind: internal
@@ -443,6 +471,7 @@ groups:
     requirement_level: required
   annotations:
     constant: RL_DATA_PLANE_LOAD_CHECKPOINT
+    bucket: overhead
 - id: span.rl.data_plane.restore_shards
   type: span
   span_kind: internal
@@ -457,17 +486,7 @@ groups:
     requirement_level: required
   annotations:
     constant: RL_DATA_PLANE_RESTORE_SHARDS
-- id: span.rl.data_plane.close
-  type: span
-  span_kind: internal
-  stability: development
-  brief: Closing a data-plane client.
-  note: Leaf, charged to `overhead`.
-  attributes:
-  - ref: rl.bucket
-    requirement_level: required
-  annotations:
-    constant: RL_DATA_PLANE_CLOSE
+    bucket: overhead
 - id: span.rl.checkpoint.finalize
   type: span
   span_kind: internal
@@ -510,27 +529,6 @@ groups:
     trace context when called through Ray, so it nests under `rl.sft_v2.driver`.
   annotations:
     constant: RL_SFT_V2_JOB
-- id: span.rl.sft_v2.setup_loaders
-  type: span
-  span_kind: internal
-  stability: development
-  brief: Constructing the data loaders, as seen from the controller.
-  note: >-
-    Umbrella, no bucket. It builds the loader objects only. The loader's worker subprocesses fork on
-    the first read of step 1, so that cost lands in the first `rl.sft_v2.read_batch`, not here.
-    `rl.sft_v2.build_loader` is the matching work on each loader owner.
-  annotations:
-    constant: RL_SFT_V2_SETUP_LOADERS
-- id: span.rl.sft_v2.build_loader
-  type: span
-  span_kind: internal
-  stability: development
-  brief: One loader owner building its data loader.
-  note: >-
-    Umbrella, no bucket. Emitted in the loader-owner worker, once per owner, so the controller's
-    `rl.sft_v2.setup_loaders` covers several of these running at once.
-  annotations:
-    constant: RL_SFT_V2_BUILD_LOADER
 - id: span.rl.sft_v2.step
   type: span
   span_kind: internal
@@ -559,6 +557,7 @@ groups:
     requirement_level: required
   annotations:
     constant: RL_SFT_V2_READ_BATCH
+    bucket: overhead
 - id: span.rl.sft_v2.prepare_batch
   type: span
   span_kind: internal
@@ -572,6 +571,7 @@ groups:
     requirement_level: required
   annotations:
     constant: RL_SFT_V2_PREPARE_BATCH
+    bucket: overhead
 - id: span.rl.sft_v2.policy_training
   type: span
   span_kind: internal
@@ -587,6 +587,7 @@ groups:
     requirement_level: required
   annotations:
     constant: RL_SFT_V2_POLICY_TRAINING
+    bucket: productive
 - id: span.rl.sft_v2.checkpointing
   type: span
   span_kind: internal
@@ -605,3 +606,4 @@ groups:
     requirement_level: required
   annotations:
     constant: RL_SFT_V2_CHECKPOINTING
+    bucket: overhead
