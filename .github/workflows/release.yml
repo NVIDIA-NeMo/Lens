@@ -87,7 +87,7 @@ jobs:
       OIDC_EXCHANGE_URL: ${{ secrets.OIDC_EXCHANGE_URL }}
 
   release:
-    uses: NVIDIA-NeMo/FW-CI-templates/.github/workflows/_release_library.yml@v1.5.1
+    uses: NVIDIA-NeMo/FW-CI-templates/.github/workflows/_release_library.yml@89021213d0f722b47a148c84c9c3e5e0d071bd36 # v1.5.1 with the release writer
     needs: [pre-flight]
     if: |
       !cancelled() && !failure()
@@ -106,7 +106,6 @@ jobs:
       packaging: uv
       has-src-dir: true
       skip-test-wheel: true
-      app-id: ${{ vars.BOT_ID }}
       publish-docs: ${{ inputs.publish-docs || false }}
       docs-target-path: nemo/lens
       submodules: recursive
