@@ -87,7 +87,7 @@ jobs:
       OIDC_EXCHANGE_URL: ${{ secrets.OIDC_EXCHANGE_URL }}
 
   release:
-    uses: NVIDIA-NeMo/FW-CI-templates/.github/workflows/_release_library.yml@69b3501882e486215f0fb716a3b70c25652c3d0d # v1.5.1 with the release writer
+    uses: NVIDIA-NeMo/FW-CI-templates/.github/workflows/_release_library.yml@769e09a6bdef2b457097e3ce8b9c86c30de4a692 # v1.5.1 with the release writer
     needs: [pre-flight]
     if: |
       !cancelled() && !failure()
