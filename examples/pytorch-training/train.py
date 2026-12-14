@@ -37,6 +37,13 @@ checkpoint and trains on to its own ``--iterations``:
     python examples/pytorch-training/train.py --ckpt-dir /tmp/lens-ckpt --iterations 10
     python examples/pytorch-training/train.py --ckpt-dir /tmp/lens-ckpt --iterations 20
 
+Spans are gated by span groups, laid out like Megatron's: ``example.job`` (startup and
+the iter_block roots), ``example.train`` (iteration, forward/backward, optimizer step, and
+the objective and numerics events on iteration), ``example.ckpt`` and ``example.eval``.
+``NEMO_LENS_SPAN_GROUPS`` picks them with a preset, a group, or a comma-separated mix:
+``default`` leaves out ``example.train``; ``per_step``, this example's default, emits
+everything, as does ``all``.
+
 Requires ``torch`` 2.3 or newer, which is not a Lens dependency.
 """
 
@@ -55,7 +62,8 @@ from torch import nn
 from torch.distributed.checkpoint.state_dict import get_state_dict, set_state_dict
 from torch.utils.data import DataLoader, TensorDataset
 
-from nemo.lens import NemoLensConfig, setup_telemetry, span_cm
+from nemo.lens import NemoLensConfig, SpanRegistry, managed_span, setup_telemetry
+from nemo.lens.resources import detect_gpu
 from nemo.lens.semconv.attributes import (
     NV_DL_MEASUREMENT_DOMAIN,
     NV_DL_RANK,
@@ -106,6 +114,20 @@ SERVICE = "nv.dl.training"
 LATEST_FILE = "latest"
 OBJECTIVE = "lm loss"
 
+# Span groups and presets, as Megatron's (megatron/core/telemetry/telemetry.py). A group
+# only switches spans on or off; it is never exported, and the span names stay nv.dl.*.
+JOB = "example.job"  # startup and the per-pass iter_block root
+TRAIN = "example.train"  # iteration and its children; the events ride on iteration
+CKPT = "example.ckpt"  # checkpoint load, save and finalize
+EVAL = "example.eval"  # evaluation
+GROUPS = frozenset([JOB, TRAIN, CKPT, EVAL])
+# default leaves out the per-step spans, as Megatron's does; lens-monitor needs them to
+# score goodput. There is no detail group, so no profiling preset: use "all".
+PRESETS = {
+    "default": frozenset([JOB, CKPT, EVAL]),
+    "per_step": GROUPS,
+}
+
 
 class SimpleModel(nn.Module):
     def __init__(self) -> None:
@@ -148,7 +170,8 @@ def _record_durable(ckpt_dir: Path, step: int) -> None:
 def _load_checkpoint(tracer, ckpt_dir: Path, step: int, model: nn.Module, optimizer) -> None:
     """Restore model and optimizer from the checkpoint written at ``step``."""
     path = _checkpoint_dir(ckpt_dir, step)
-    with span_cm(
+    with managed_span(
+        CKPT,
         NV_DL_TRAINING_CHECKPOINT_LOAD,
         tracer=tracer,
         **{
@@ -159,7 +182,7 @@ def _load_checkpoint(tracer, ckpt_dir: Path, step: int, model: nn.Module, optimi
     ):
         model_sd, optim_sd = get_state_dict(model, optimizer)
         state = {"model": model_sd, "optim": optim_sd}
-        with span_cm(NV_DL_TRAINING_CHECKPOINT_LOAD_IO_READ, tracer=tracer):
+        with managed_span(CKPT, NV_DL_TRAINING_CHECKPOINT_LOAD_IO_READ, tracer=tracer):
             dcp.load(state, checkpoint_id=path)
         set_state_dict(
             model, optimizer, model_state_dict=state["model"], optim_state_dict=state["optim"]
@@ -175,16 +198,21 @@ def _save_checkpoint(
     when this returns; ``_finalize`` reports it once it has committed.
     """
     with (
-        span_cm(
-            NV_DL_TRAINING_CHECKPOINT_EXPOSED_SAVE, tracer=tracer, **{NV_DL_TRAINING_STEP: step}
+        managed_span(
+            CKPT,
+            NV_DL_TRAINING_CHECKPOINT_EXPOSED_SAVE,
+            tracer=tracer,
+            **{NV_DL_TRAINING_STEP: step},
         ),
-        span_cm(NV_DL_TRAINING_CHECKPOINT_SAVE, tracer=tracer, **{NV_DL_TRAINING_STEP: step}),
+        managed_span(
+            CKPT, NV_DL_TRAINING_CHECKPOINT_SAVE, tracer=tracer, **{NV_DL_TRAINING_STEP: step}
+        ),
     ):
-        with span_cm(NV_DL_TRAINING_CHECKPOINT_SAVE_STATE_DICT, tracer=tracer):
+        with managed_span(CKPT, NV_DL_TRAINING_CHECKPOINT_SAVE_STATE_DICT, tracer=tracer):
             model_sd, optim_sd = get_state_dict(model, optimizer)
             state = {"model": model_sd, "optim": optim_sd}
         path = _checkpoint_dir(ckpt_dir, step)
-        with span_cm(NV_DL_TRAINING_CHECKPOINT_SAVE_IO_WRITE, tracer=tracer):
+        with managed_span(CKPT, NV_DL_TRAINING_CHECKPOINT_SAVE_IO_WRITE, tracer=tracer):
             if sync:
                 dcp.save(state, checkpoint_id=path)
                 future = Future()
@@ -202,21 +230,23 @@ def _finalize(
 
     Emitted on every pass, committed or not. Returns what is still pending.
     """
-    with span_cm(
-        NV_DL_TRAINING_CHECKPOINT_SAVE_FINALIZE, tracer=tracer, **{NV_DL_TRAINING_STEP: step}
+    with managed_span(
+        CKPT, NV_DL_TRAINING_CHECKPOINT_SAVE_FINALIZE, tracer=tracer, **{NV_DL_TRAINING_STEP: step}
     ) as span:
         if pending is None or not (block or pending.future.done()):
             return pending
         pending.future.result()
         _record_durable(ckpt_dir, pending.step)
-        span.set_attribute(NV_DL_TRAINING_CHECKPOINT_LAST_ITERATION_STEP, pending.step)
+        if span is not None:
+            span.set_attribute(NV_DL_TRAINING_CHECKPOINT_LAST_ITERATION_STEP, pending.step)
         return None
 
 
 def _evaluate(tracer, model: nn.Module, batches, step: int, eval_iters: int) -> None:
     model.eval()
     with (
-        span_cm(
+        managed_span(
+            EVAL,
             NV_DL_TRAINING_EVALUATE,
             tracer=tracer,
             **{NV_DL_TRAINING_STEP: step, NV_DL_TRAINING_EVALUATE_ITERATION_COUNT: eval_iters},
@@ -224,7 +254,8 @@ def _evaluate(tracer, model: nn.Module, batches, step: int, eval_iters: int) -> 
         torch.no_grad(),
     ):
         for i in range(eval_iters):
-            with span_cm(
+            with managed_span(
+                EVAL,
                 NV_DL_TRAINING_EVALUATE_STEP,
                 tracer=tracer,
                 **{NV_DL_TRAINING_EVALUATE_ITERATION: i},
@@ -245,7 +276,8 @@ def _train_iteration(
     micro_batch_size: int,
 ) -> None:
     """One training iteration, with its objective and periodic numerics events."""
-    with span_cm(
+    with managed_span(
+        TRAIN,
         NV_DL_TRAINING_ITERATION,
         tracer=tracer,
         **{
@@ -254,15 +286,21 @@ def _train_iteration(
             NV_DL_TRAINING_ITERATION_SKIPPED: False,
         },
     ) as iteration:
-        with span_cm(NV_DL_TRAINING_ITERATION_FORWARD_BACKWARD, tracer=tracer):
+        with managed_span(TRAIN, NV_DL_TRAINING_ITERATION_FORWARD_BACKWARD, tracer=tracer):
             x, y = next(batches)
             loss = nn.functional.mse_loss(model(x), y)
             optimizer.zero_grad()
             loss.backward()
-        with span_cm(NV_DL_TRAINING_ITERATION_OPTIMIZER_STEP, tracer=tracer) as opt_span:
+        with managed_span(
+            TRAIN, NV_DL_TRAINING_ITERATION_OPTIMIZER_STEP, tracer=tracer
+        ) as opt_span:
             optimizer.step()
-            opt_span.set_attribute(NV_DL_TRAINING_OPTIMIZER_UPDATE_SUCCESSFUL, True)
+            if opt_span is not None:
+                opt_span.set_attribute(NV_DL_TRAINING_OPTIMIZER_UPDATE_SUCCESSFUL, True)
 
+        # The events ride on the iteration span, so without example.train there are none.
+        if iteration is None:
+            return
         iteration.add_event(
             NV_DL_TRAINING_OBJECTIVE,
             {
@@ -310,11 +348,11 @@ def run_training(
     ckpt_dir = Path(ckpt_dir)
     ckpt_dir.mkdir(parents=True, exist_ok=True)
 
-    with span_cm(NV_DL_TRAINING_STARTUP, tracer=tracer):
-        with span_cm(NV_DL_TRAINING_STARTUP_MODEL_INIT, tracer=tracer):
+    with managed_span(JOB, NV_DL_TRAINING_STARTUP, tracer=tracer):
+        with managed_span(JOB, NV_DL_TRAINING_STARTUP_MODEL_INIT, tracer=tracer):
             model = SimpleModel()
             optimizer = torch.optim.Adam(model.parameters(), lr=lr)
-        with span_cm(NV_DL_TRAINING_STARTUP_DATALOADER, tracer=tracer):
+        with managed_span(JOB, NV_DL_TRAINING_STARTUP_DATALOADER, tracer=tracer):
             dataset = TensorDataset(torch.randn(1000, 10), torch.randn(1000, 1))
             batches = _batches(DataLoader(dataset, batch_size=micro_batch_size, shuffle=True))
 
@@ -327,7 +365,9 @@ def run_training(
 
     while step < iterations:
         step += 1
-        with span_cm(NV_DL_TRAINING_ITER_BLOCK, tracer=tracer, **{NV_DL_TRAINING_STEP: step}):
+        with managed_span(
+            JOB, NV_DL_TRAINING_ITER_BLOCK, tracer=tracer, **{NV_DL_TRAINING_STEP: step}
+        ):
             _train_iteration(
                 tracer, model, optimizer, batches, step, first, log_interval, micro_batch_size
             )
@@ -364,11 +404,17 @@ def main() -> None:
         metrics_enabled=False,
         logs_enabled=False,
         exporter="otlp" if os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT") else "console",
-        # Every span here is opened with span_cm, which no span group gates.
-        span_groups="",
+        # Resolved against GROUPS and PRESETS. per_step by default, so a plain run emits
+        # the iteration spans lens-monitor scores goodput from.
+        span_groups=os.environ.get("NEMO_LENS_SPAN_GROUPS", "per_step"),
     )
+    # Registered before setup_telemetry, which resolves span_groups against the registry.
+    SpanRegistry.register("example", GROUPS, PRESETS)
     # One process, so it is rank 0 of 1.
-    handle = setup_telemetry(config, resource_attributes={NV_DL_RANK: 0, NV_DL_WORLD_SIZE: 1})
+    handle = setup_telemetry(
+        config,
+        resource_attributes={NV_DL_RANK: 0, NV_DL_WORLD_SIZE: 1, **detect_gpu(local_rank=0)},
+    )
     try:
         run_training(
             handle.tracer,

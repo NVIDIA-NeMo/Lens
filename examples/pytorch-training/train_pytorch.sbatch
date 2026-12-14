@@ -57,6 +57,8 @@ export OTEL_EXPORTER_OTLP_INSECURE=true
 export OTEL_EXPORTER_OTLP_TIMEOUT=5000
 export OTEL_BSP_SCHEDULE_DELAY=200
 export OTEL_BSP_EXPORT_TIMEOUT=5000
+# Span groups for train.py: default | per_step | all. Goodput needs per_step.
+export NEMO_LENS_SPAN_GROUPS=${NEMO_LENS_SPAN_GROUPS:-per_step}
 
 mkdir -p "$CKPT_DIR"
 
@@ -77,7 +79,7 @@ srun --ntasks-per-node=1 \
         # --- [EDIT] container setup ---------------------------------------
         # Before the task stamp, so the install counts toward container_load.
         pip install -q --root-user-action=ignore \
-            opentelemetry-sdk opentelemetry-exporter-otlp-proto-grpc || exit $?
+            opentelemetry-sdk opentelemetry-exporter-otlp-proto-grpc nvidia-ml-py || exit $?
 
         # --- [LAUNCH] in-container, per node ------------------------------
         export NV_LAUNCH_TASK_START_TIME=$(date +%s.%N)

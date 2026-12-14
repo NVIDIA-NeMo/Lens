@@ -48,6 +48,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import (  # noqa: E4
 import nemo.lens.semconv.attributes as attributes  # noqa: E402
 from nemo.lens.semconv import spans  # noqa: E402
 from nemo.lens.semconv.events import ALL_EVENTS  # noqa: E402
+from nemo.lens.state import set_enabled_span_groups  # noqa: E402
 
 _EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "pytorch-training" / "train.py"
 _MODEL_DIR = Path(attributes.__file__).parent / "model"
@@ -87,7 +88,10 @@ def _refs() -> dict[str, frozenset[str]]:
     return out
 
 
-def _run(example, ckpt_dir: Path, iterations: int, **kwargs):
+def _run(example, ckpt_dir: Path, iterations: int, groups=None, **kwargs):
+    # run_training is called without setup_telemetry, and conftest empties the enabled
+    # groups around every test, so pin them here: all of them unless the test says otherwise.
+    set_enabled_span_groups(frozenset(example.GROUPS if groups is None else groups))
     exporter = InMemorySpanExporter()
     provider = TracerProvider()
     provider.add_span_processor(SimpleSpanProcessor(exporter))
@@ -281,3 +285,23 @@ def test_a_run_killed_mid_write_resumes_from_the_previous_checkpoint(
     assert [s.attributes[STEP] for s in iterations] == list(
         range(SAVE_INTERVAL + 1, ITERATIONS + 1)
     )
+
+
+def test_the_default_preset_leaves_out_the_per_step_spans_and_events(example, tmp_path):
+    _, finished = _run(example, tmp_path, ITERATIONS, groups=example.PRESETS["default"])
+    names = {s.name for s in finished}
+    assert {
+        spans.NV_DL_TRAINING_STARTUP,
+        spans.NV_DL_TRAINING_ITER_BLOCK,
+        spans.NV_DL_TRAINING_CHECKPOINT_SAVE,
+        spans.NV_DL_TRAINING_CHECKPOINT_SAVE_FINALIZE,
+        spans.NV_DL_TRAINING_EVALUATE,
+    } <= names
+    assert not names & {
+        spans.NV_DL_TRAINING_ITERATION,
+        spans.NV_DL_TRAINING_ITERATION_FORWARD_BACKWARD,
+        spans.NV_DL_TRAINING_ITERATION_OPTIMIZER_STEP,
+    }
+    assert not any(s.events for s in finished)
+    # Gating spans off never changes what is trained or saved.
+    assert _durable_reports(finished)
