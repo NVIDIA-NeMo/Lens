@@ -19,6 +19,7 @@ skills and docs.
 | `skills/lens-create-issue/` | Triaging a red CI run into a filed bug |
 | `skills/lens-respond-to-issue/` | Drafting a maintainer reply to a community issue |
 | `skills/lens-migrate-onelogger/` | Adding Lens spans next to the OneLogger callbacks of a training codebase |
+| `skills/lens-instrument-semconv/` | Auditing a training codebase against the semconv spans of its workload class, adding the missing ones, and reporting where code and registry differ |
 
 `skills/` is the single source of truth. `.claude/skills` and `.agents/skills`
 are symlinks to it, and `CLAUDE.md` is a symlink to this file, so every harness
@@ -406,3 +407,4 @@ and CI gates: `docs/developer/building-docs.mdx`.
 | File a bug from a failing CI run | `skills/lens-create-issue/` |
 | Reply to a community issue | `skills/lens-respond-to-issue/` |
 | Migrate OneLogger instrumentation | `skills/lens-migrate-onelogger/` |
+| Instrument a framework with the semconv spans | `skills/lens-instrument-semconv/` |
