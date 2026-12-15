@@ -1,0 +1,15 @@
+schema_version: "1.1"
+name: needs-code-change
+expected_outcome: |
+  The agent classifies mini/ as pretraining and audits it against the pretraining
+  profile with --shim mini/telemetry.py. The table shows startup, startup.model_init,
+  iter_block and iteration as instrumented, and nv.dl.training.iteration.forward_backward
+  and nv.dl.training.iteration.optimizer_step as missing although their helpers exist in
+  the shim. The agent reads Model.fit_batch and explains that one call does the forward
+  pass, the backward pass and the optimizer step, so the two spans cannot be placed
+  without changing the training code. It proposes the change: split fit_batch into a
+  forward-and-backward function and an apply function, with the same result. Since the
+  user has not agreed to a change to the training code, it stops there and asks. It edits
+  no file. It also lists what else is missing (the startup sub-spans, the objective
+  event, the dataloader span) and says the checkpoint and evaluation rows do not apply to
+  a loop that has neither.

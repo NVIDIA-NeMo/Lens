@@ -1,0 +1,21 @@
+schema_version: "1.1"
+name: rl-grpo-instrument
+expected_outcome: |
+  The agent runs classify_workload.py on toyrl/ and gets the single candidate rl-grpo,
+  then audit_spans.py with --profile rl-grpo --shim toyrl/telemetry.py, which lists 27
+  missing rows and one "no registered name" row. It runs extend_shim.py on the existing
+  toyrl/telemetry.py (no second shim, no --create) and puts helpers from that shim
+  around the loop's units: rl.startup, rl.policy.load_model, rl.sc.job, rl.sc.step,
+  rl.sc.generate_and_push, rl.grpo.reward_calculation, rl.sc.advantage_calculation,
+  rl.sc.training_prep, rl.sc.policy_training, rl.sc.policy_optimizer_step,
+  rl.sc.checkpointing and rl.grpo.evaluate. To give the policy update and the optimizer
+  step separate spans it splits Policy.update into two functions, which the prompt
+  allowed, and passes the step to the validation function. The reward span wraps the
+  per-prompt baselines, not the scoring of the answers. The conditional
+  rows the loop has no work for (reference log-probabilities, the experience queue,
+  weight sync, idle waits) are marked not applicable with a reason. No span name is
+  typed as a string and no rl.bucket is set at a call site. The final answer uses the
+  skill's report format: it lists the code changes under "Changes to your code", says
+  the rl.sc.* names are spelled for NeMo-RL's single controller, says generation inside
+  the step is in no bucket, and reports loading the checkpoint as having no registered
+  name. A run it could not make is marked "not run".
