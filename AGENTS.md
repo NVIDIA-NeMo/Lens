@@ -54,6 +54,7 @@ src/nemo/lens/
 ├── fallbacks.py       canonical no-ops mirrored by consumer repos
 ├── distributed.py     broadcast_trace_context, create_linked_span
 ├── propagation.py     inject_context / extract_context (W3C)
+├── job_config.py      one-shot job-config span event (consumers supply the mapping)
 ├── logging_bridge.py  Python logging → OTel logs
 ├── semconv/          attribute, span and event name constants (generated from model/)
 ├── package_info.py    version (bumped by release automation, not by hand)

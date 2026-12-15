@@ -63,6 +63,20 @@ def is_span_group_enabled(group):
     return False
 
 
+def emit_job_config_event(
+    config,
+    *,
+    span=None,
+    tracer=None,
+    max_attributes=None,
+    max_attributes_per_event=125,
+    max_value_length=512,
+    redact_keys=None,
+):
+    """No-op — never captures, so always reports nothing recorded."""
+    return False
+
+
 def safe_set_span_attributes(span, attributes, redact_keys=None):
     """No-op."""
     pass

@@ -151,6 +151,7 @@ class TestSignatureParity:
             "span_attributes",
             "is_span_group_enabled",
             "safe_set_span_attributes",
+            "emit_job_config_event",
         ],
     )
     def test_module_level_symbol(self, name):

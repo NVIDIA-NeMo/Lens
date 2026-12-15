@@ -30,6 +30,8 @@ Public API
         span_cm,
         managed_span,
         trace_fn,
+        emit_job_config_event,
+        JOB_CONFIG_REDACT_KEYS,
         safe_set_span_attributes,
         redact_value,
         DEFAULT_REDACT_KEYS,
@@ -77,6 +79,7 @@ from nemo.lens.helpers import (
     span_cm,
     trace_fn,
 )
+from nemo.lens.job_config import JOB_CONFIG_REDACT_KEYS, emit_job_config_event
 from nemo.lens.package_info import (
     __contact_emails__,
     __contact_names__,
@@ -124,6 +127,8 @@ __all__ = [
     "span_cm",
     "managed_span",
     "trace_fn",
+    "emit_job_config_event",
+    "JOB_CONFIG_REDACT_KEYS",
     "safe_set_span_attributes",
     "redact_value",
     "DEFAULT_REDACT_KEYS",

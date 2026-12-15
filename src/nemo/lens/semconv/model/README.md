@@ -93,7 +93,7 @@ The templates are `templates/registry/python/{attributes,spans,events}.py.j2`
 
 ## Inventory
 
-Thirteen namespaces, **174 records** across 13 files (+ `manifest.yaml`, which carries
+Thirteen namespaces, **177 records** across 13 files (+ `manifest.yaml`, which carries
 the registry `schema_url` and version), plus **74 spans and 2 events**: 26 spans
 and the 2 events in `nv_dl_spans.yaml`, 36 spans in `rl_spans.yaml` and 12 in
 `gym_spans.yaml`.

@@ -172,6 +172,49 @@ redact_value('iteration', 'user input here') # 'user input here' (key not redact
 
 The function returns `'[REDACTED]'` if and only if the `key` is present in `redact_keys`; otherwise, it returns `value` unchanged. Redaction is decided by the attribute key name rather than by inspecting the value itself.
 
+## `emit_job_config_event` for the Job's Configuration
+
+A run's configuration is fixed for the life of the job and is what a reader compares two runs on, so it is recorded once, at the start, as a single `nv.dl.job.config` span event:
+
+```python
+from nemo.lens import emit_job_config_event
+
+emit_job_config_event({
+    'algorithm': 'grpo',
+    'policy': {'model_name': 'llama-3', 'megatron_cfg': {'tensor_model_parallel_size': 4}},
+    'policy_hf_token': 'hf_abc123',                  # redacted to '[REDACTED]'
+})
+```
+
+That records `nv.dl.job.config.algorithm`, `nv.dl.job.config.policy.model_name` and `nv.dl.job.config.policy.megatron_cfg.tensor_model_parallel_size` on the event, under the same prefix as the event name so one backend query reaches the whole capture.
+
+An event rather than resource attributes, deliberately. A Resource is carried on *every* span of the run, which is why `nv.dl.training.config.*` holds only the handful of knobs worth that cost. The full config is the opposite shape: hundreds of entries, read once, worth carrying exactly once.
+
+### What It Captures
+
+Lens flattens the mapping it is given and never reaches into a framework's config object. Key names in those drift between releases, and a config commonly carries both an enabled and a disabled backend block where reading the wrong one reports settings the run is not using — only the consuming repo can resolve that, and only its CI can catch it when it changes. So each consumer owns a small extractor that produces the mapping, while redaction, value coercion, the caps and the once-per-process guard live here, so every framework emits the same shape.
+
+1. **Flatten nested structures.** Nested mappings become dotted keys. A sequence of same-typed scalars stays one sequence attribute; anything else is indexed (`envs.0.name`), which keeps each value typed and selectable.
+2. **Skip null values.** `None` means "unset", which an absent attribute already says.
+3. **Stringify the rest.** A dtype, an enum or a path is recorded as its string form rather than dropped.
+4. **Redact secrets by key.** A key whose last path segment is credential-shaped is replaced with `'[REDACTED]'`, before descending, so a whole `credentials:` block is covered rather than walked into.
+
+The set used here is `JOB_CONFIG_REDACT_KEYS`, not the `DEFAULT_REDACT_KEYS` that `safe_set_span_attributes` uses. That set is built for span attributes named exactly `prompt` or `token`; across a whole config those words are structural rather than secret, and applying it to NeMo-RL's example configs redacts `num_prompts_per_step`, `max_new_tokens` and `stop_token_ids` — counts, every one of them. A capture full of `[REDACTED]` integers is worse than useless, because it also hides the fact that nothing was hidden. `JOB_CONFIG_REDACT_KEYS` holds compound fragments instead (`api_key`, `hf_token`, `aws_secret_access_key`), which is what makes matching them as substrings safe, alongside a short list of names that are secrets when they stand alone (`token`, `key`, `password`). Pass `redact_keys=` to replace the set.
+
+### Where the Event Lands
+
+The event is recorded on the `span=` argument when one is given and recording, otherwise on the current span, otherwise on a zero-duration span the function opens and ends itself. That last case exists so a caller whose natural call site runs before the job span exists — a telemetry setup function, say — still gets the capture, in its own trace rather than not at all.
+
+### Caps and Truncation
+
+The event carries three attributes describing the capture itself: `nv.dl.job.config.captured_count`, `nv.dl.job.config.dropped_count`, and `nv.dl.job.config.truncated`. A reader comparing two runs has to be able to tell "this knob was absent" from "this knob was cut", so an incomplete capture says so rather than looking like a shorter config.
+
+`max_attributes` defaults to 125 — OTel's own default limit of 128 event attributes, less those three. An overrun is therefore cut here, with a count and a `WARNING`, rather than silently by the SDK; which entries survive is decided by sorted key order, so every rank of one job keeps the same ones. Raising it alone just moves the silent truncation back into the SDK, so raise `OTEL_EVENT_ATTRIBUTE_COUNT_LIMIT` with it. `max_value_length` defaults to 512 characters per value.
+
+### Once Per Process
+
+The first call wins; later calls in the same process return `False` without touching the config. "Once at the start of the job" is a per-process claim, so a worker and the driver that launched it each emit their own.
+
 ## `get_tracer` and `get_meter`
 
 Both are top-level exports that return the globally registered tracer/meter from the active provider:
@@ -193,6 +236,7 @@ Each function accepts an optional `name` argument to set the instrumentation sco
 | Hot (per-microbatch) | No | Yes | `trace_fn` |
 | Cold (per-job, per-eval) | Yes | No | `span_cm` |
 | Cold (per-job, per-eval) | No | No | `span_cm` |
+| Once, at job start | The whole config | No | `emit_job_config_event` |
 
 ## Check Group Status Before Expensive Preparation
 

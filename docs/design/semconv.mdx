@@ -138,6 +138,11 @@ Shared across Megatron-LM, NeMo RL, NeMo Gym. Anything a distributed training jo
 ```
 nv.dl.job.uuid               — stable submitted-job identifier
 nv.dl.run.uuid               — stable run-attempt identifier
+nv.dl.job.config.{captured_count,dropped_count,truncated}
+                             — describe the one-shot job-config event; the
+                               captured entries ride on that same event under
+                               the same prefix, keyed by their config path
+
 nv.dl.rank                   — global rank resource attribute
 nv.dl.world_size             — total ranks resource attribute
 nv.dl.local_rank             — rank on this node resource attribute
