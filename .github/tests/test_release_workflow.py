@@ -172,5 +172,40 @@ class PreflightCredentials(unittest.TestCase):
         self.assertEqual(job["with"]["workflow_ref"], ref)
 
 
+class ReleaseCredentials(unittest.TestCase):
+    """Pin the release jobs' token scopes and forwarded secrets."""
+
+    def test_workflow_default_grants_nothing(self) -> None:
+        """Leave every token scope to the job-level blocks."""
+        self.assertEqual(WORKFLOW["permissions"], {})
+
+    def test_bump_permissions_are_exact(self) -> None:
+        """Grant the bump template's read scope plus the OIDC token its request uses."""
+        self.assertEqual(JOBS["bump"]["permissions"], {"contents": "read", "id-token": "write"})
+
+    def test_finalize_permissions_are_exact(self) -> None:
+        """Grant the finalize template's read scopes plus the OIDC token its request uses."""
+        self.assertEqual(
+            JOBS["finalize"]["permissions"],
+            {"contents": "read", "pull-requests": "read", "id-token": "write"},
+        )
+
+    def test_finalize_forwards_only_named_secrets(self) -> None:
+        """Pass the writer URL and Slack webhook instead of every repository secret."""
+        self.assertEqual(
+            JOBS["finalize"]["secrets"],
+            {
+                "OIDC_EXCHANGE_URL": "${{ secrets.OIDC_EXCHANGE_URL }}",
+                "SLACK_WEBHOOK": "${{ secrets.SLACK_WEBHOOK }}",
+            },
+        )
+
+    def test_no_job_inherits_secrets(self) -> None:
+        """Forward secrets by name only."""
+        for name, job in JOBS.items():
+            with self.subTest(job=name):
+                self.assertNotEqual(job.get("secrets"), "inherit")
+
+
 if __name__ == "__main__":
     unittest.main()
