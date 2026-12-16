@@ -27,3 +27,90 @@ groups:
     brief: TODO
     annotations:
       constant: RL_NUM_ROLLOUTS
+  # What a goodput calculation reads off the rl.* spans (rl_spans.yaml). Authored from
+  # NeMo-RL at commit 8f3e37fc and from production traces. The four records above
+  # predate these and keep their `TODO` briefs. lens-monitor-post-training buckets time
+  # by `rl.bucket` and numbers steps by `rl.iteration`, so a rename lowers measured
+  # goodput without an error (README rule 3).
+  - id: rl.bucket
+    type: string
+    stability: development
+    brief: The goodput bucket a leaf span's duration is charged to.
+    note: >-
+      One of `productive`, `overhead`, `idle` or `wasted`. Only the first three are emitted on spans
+      today; `wasted` is used by a metric and no span sets it. Present on leaf spans and absent on
+      umbrellas, and the absence is the signal: a rollup sums durations by this value with no notion
+      of nesting, so a span that wraps or overlaps other bucketed work must not carry one. Read a
+      missing value as "not part of the ratio", never as a default bucket. The durations add up only
+      within one process. The absence rule keeps the spans of one process from overlapping; it says
+      nothing across processes, because a worker's leaves run at the same time as the controller's.
+      Sum by bucket over the spans of the process that emits the step spans, and report the bucketed
+      time of other processes beside that sum, not in it. Most bucketed spans in a run are worker
+      spans — the transfer-queue reads and writes of the generation and policy workers are
+      `overhead` leaves — and in production their total is tens of times the wall clock of the
+      steps, so a sum over every process yields a denominator far past the run's elapsed time. Set
+      by the producer from the span's group, not chosen per call site, so two spans in the same
+      group cannot disagree. A region can be reclassified as a whole — validation does this so its
+      generation counts as `overhead`. A string, not an enum, in line with the rest of this
+      registry: the value set is the producer's and may grow.
+    examples: ['productive', 'overhead', 'idle']
+    annotations:
+      constant: RL_BUCKET
+  - id: rl.efficiency.category
+    type: string
+    stability: development
+    brief: Why an idle span was waiting — NeMo-RL's raw efficiency category.
+    note: >-
+      The label of the timer the span was built from, in the producer's own `<kind>/<cause>` form.
+      It lets idle time be grouped by cause without parsing the span name, which is derived from the
+      same string. Only the `rl.idle.*` spans carry it today. The bucket is the answer to "does this
+      count against goodput"; this is the answer to "what was it waiting for".
+    examples: ['idle/buffer_starvation', 'idle/refit_bubble']
+    annotations:
+      constant: RL_EFFICIENCY_CATEGORY
+  - id: rl.iteration
+    type: int
+    stability: development
+    brief: The training step a span belongs to, counted from 1 across the whole run.
+    note: >-
+      Not reset per epoch. The producer sets it once per step on the controller-side spans of that
+      step, so a leaf does not have to be passed the counter to be filterable by step. Spans emitted
+      in other processes, such as the loader owners, do not carry it. It is the quantity the
+      `nv.dl.*` spans carry as `nv.dl.training.step`; this registry records the name NeMo-RL emits.
+    examples: [1, 412]
+    annotations:
+      constant: RL_ITERATION
+  - id: rl.weight_version
+    type: int
+    stability: development
+    brief: The policy weight version a training step trained from.
+    note: >-
+      Counts from 0, so on a step span it is one less than `rl.iteration`, which counts from 1. The
+      two are easy to confuse and are compared against different things: rollouts are aimed at a
+      weight version (`rl.target_step`), not at a step index.
+    examples: [411]
+    annotations:
+      constant: RL_WEIGHT_VERSION
+  - id: rl.rollout.attempt
+    type: int
+    stability: development
+    brief: Which dispatch attempt a rollout span is, counting from 0.
+    note: >-
+      `0` is a first try. A value above `0` is a substitution after a skipped prompt group, and
+      marks generation whose tokens were discarded — wasted work that no bucket reports, because the
+      span that carries this is an umbrella.
+    examples: [0, 1]
+    annotations:
+      constant: RL_ROLLOUT_ATTEMPT
+  - id: rl.target_step
+    type: int
+    stability: development
+    brief: The weight version a rollout dispatch is generating for.
+    note: >-
+      In weight-version space despite the name: compare it with `rl.weight_version`, not with
+      `rl.iteration`. A dispatch aimed past the last version the run trained from produced nothing
+      the run consumed. Omitted when the dispatch is unstamped, which is most of them in production
+      today.
+    examples: [412]
+    annotations:
+      constant: RL_TARGET_STEP

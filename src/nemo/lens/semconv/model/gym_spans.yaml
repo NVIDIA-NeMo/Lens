@@ -1,0 +1,249 @@
+# gym.* span names: the NeMo-Gym spans that bound a unit of work every environment has — a
+# run, coming up, an episode, preparing and releasing the environment, a model call, an
+# environment step, scoring, a checkpoint. Spelled as NeMo-Gym emits them, checked against
+# production traces and against NeMo-Gym at commit aba212f7. NeMo-Gym emits more than is
+# recorded: the stages inside startup, the agent's own span, sandbox file transfer and resource
+# readings, and the other checkpoint-coordination operations are NeMo-Gym's to name and change,
+# and are left out. One recorded name was not seen in production traces: `gym.job`, which its
+# note says.
+#
+# Not here: the HTTP client and server spans of a Gym process. The upstream OTel
+# instrumentors name those (`HTTP POST`, `POST /run`), not NeMo-Gym.
+#
+# Each record references the `nemo.gym.*` attributes (nemo_gym.yaml) its spans carry.
+# Requirement levels come from the code and from production traces: `required` where the code
+# sets the attribute on every span and production agrees, a condition otherwise. On
+# `gym.verify` the code sets `nemo.gym.rollout.id` when a rollout id is current, and no
+# production span in the sampled windows carried it. The spans carry more than is referenced:
+# nemo_gym.yaml lists the attribute families this registry leaves out.
+#
+# No gym.* span carries `rl.bucket`, so no record here has `annotations.bucket` (see
+# rl_spans.yaml). A consumer that buckets episode time does it from the learner's spans.
+groups:
+- id: span.gym.job
+  type: span
+  span_kind: internal
+  stability: development
+  brief: The eval driver's whole rollout-collection run.
+  note: >-
+    Emitted once per run by the driver of a standalone `gym eval run`. Rollouts are not its
+    children: each `gym.rollout.dispatch` starts a trace of its own and links to this span, so a run
+    is one small job trace and one bounded trace per rollout. Defined by NeMo-Gym and not seen in
+    production traces, so the attributes it carries are not recorded.
+  annotations:
+    constant: GYM_JOB
+- id: span.gym.startup
+  type: span
+  span_kind: internal
+  stability: development
+  brief: The supervisor's whole startup, from its start until every server is ready.
+  note: >-
+    Emitted by the supervisor, the process running `gym env start` or `gym eval run`. The root of
+    the startup trace: the supervisor's own stages and one span per server are its children. Those
+    are NeMo-Gym's own names and are not recorded here. A startup that times out or fails still
+    ends this span, with an error status, so the failed run is exported.
+  attributes:
+  - ref: nemo.gym.startup.outcome
+    requirement_level: required
+  annotations:
+    constant: GYM_STARTUP
+- id: span.gym.server.startup
+  type: span
+  span_kind: internal
+  stability: development
+  brief: One server process's startup, as that process timed it.
+  note: >-
+    Emitted by each Gym server process, under the supervisor's span for that server when one was
+    passed in. Its children are that process's startup stages, which are contiguous and add up to
+    this span; they are NeMo-Gym's own names and are not recorded here. It is created after the
+    fact with explicit timestamps, because telemetry is only initialised partway through startup.
+  attributes:
+  - ref: nemo.gym.server.name
+    requirement_level: required
+  - ref: nemo.gym.server.type
+    requirement_level:
+      conditionally_required: If the server's type is known.
+  - ref: nemo.gym.server.worker
+    requirement_level: required
+  annotations:
+    constant: GYM_SERVER_STARTUP
+- id: span.gym.rollout.dispatch
+  type: span
+  span_kind: internal
+  stability: development
+  brief: The driver dispatching one rollout to an agent server.
+  note: >-
+    In a standalone run it is the root of that rollout's trace, linked to the run's `gym.job` span
+    rather than parented by it. The agent's `gym.rollout` span and everything below it join this
+    trace through the `traceparent` on the call. Under an embedder's trace, such as a NeMo-RL run,
+    the dispatch nests instead of starting a new trace.
+  attributes:
+  - ref: nemo.gym.rollout.dispatch.name
+    requirement_level: required
+  - ref: nemo.gym.http.destination.server.name
+    requirement_level: required
+  - ref: nemo.gym.rollout.id
+    requirement_level:
+      conditionally_required: If the row carries a rollout id.
+  - ref: nemo.gym.rollout.repeat
+    requirement_level:
+      conditionally_required: If the row carries an integer rollout index.
+  - ref: nemo.gym.task.id
+    requirement_level:
+      conditionally_required: If the row carries a task id.
+  annotations:
+    constant: GYM_ROLLOUT_DISPATCH
+- id: span.gym.rollout
+  type: span
+  span_kind: internal
+  stability: development
+  brief: >-
+    One rollout on the agent server: one call to its `/run` endpoint.
+  note: >-
+    The span the rest of a rollout hangs off. The model calls and verifications it triggers become
+    its descendants across process boundaries.
+  attributes:
+  - ref: nemo.gym.server.name
+    requirement_level: required
+  - ref: nemo.gym.rollout.id
+    requirement_level:
+      conditionally_required: If a rollout id is current when the request arrives.
+  annotations:
+    constant: GYM_ROLLOUT
+- id: span.gym.model.chat_completions
+  type: span
+  span_kind: internal
+  stability: development
+  brief: One call to a model server's `/v1/chat/completions` endpoint.
+  attributes:
+  - ref: nemo.gym.server.name
+    requirement_level: required
+  - ref: nemo.gym.rollout.id
+    requirement_level:
+      conditionally_required: If a rollout id is current when the request arrives.
+  annotations:
+    constant: GYM_MODEL_CHAT_COMPLETIONS
+- id: span.gym.model.responses
+  type: span
+  span_kind: internal
+  stability: development
+  brief: One call to a model server's `/v1/responses` endpoint.
+  attributes:
+  - ref: nemo.gym.server.name
+    requirement_level: required
+  - ref: nemo.gym.rollout.id
+    requirement_level:
+      conditionally_required: If a rollout id is current when the request arrives.
+  annotations:
+    constant: GYM_MODEL_RESPONSES
+- id: span.gym.verify
+  type: span
+  span_kind: internal
+  stability: development
+  brief: One call to a resources server's `/verify` endpoint.
+  note: >-
+    The span's status says whether the verification call completed, not whether the task passed: a
+    verifier that correctly scores an answer as wrong ends normally.
+  attributes:
+  - ref: nemo.gym.server.name
+    requirement_level: required
+  - ref: nemo.gym.rollout.id
+    requirement_level:
+      conditionally_required: If a rollout id is current when the request arrives.
+  - ref: nemo.gym.rollout.reward
+    requirement_level:
+      conditionally_required: >-
+        Unless the sample is masked or the result has no finite numeric reward.
+  annotations:
+    constant: GYM_VERIFY
+- id: span.gym.sandbox.start
+  type: span
+  span_kind: internal
+  stability: development
+  brief: Creating a sandbox through its provider.
+  attributes:
+  - ref: nemo.gym.sandbox.provider
+    requirement_level: required
+  - ref: nemo.gym.sandbox.request.id
+    requirement_level: required
+  - ref: nemo.gym.sandbox.id
+    requirement_level:
+      conditionally_required: If the provider created the sandbox.
+  - ref: nemo.gym.sandbox.requested.count
+    requirement_level: required
+  - ref: nemo.gym.sandbox.requested.sidecar_count
+    requirement_level: required
+  - ref: nemo.gym.sandbox.requested.cpu
+    requirement_level:
+      conditionally_required: If the request declares one.
+  - ref: nemo.gym.sandbox.requested.memory_mib
+    requirement_level:
+      conditionally_required: If the request declares one.
+  - ref: nemo.gym.sandbox.requested.disk_gib
+    requirement_level:
+      conditionally_required: If the request declares one.
+  annotations:
+    constant: GYM_SANDBOX_START
+- id: span.gym.sandbox.exec
+  type: span
+  span_kind: internal
+  stability: development
+  brief: Running one command in a sandbox.
+  note: >-
+    The command itself is deliberately not recorded: in a code-execution environment it is model
+    output or task content.
+  attributes:
+  - ref: nemo.gym.sandbox.provider
+    requirement_level: required
+  - ref: nemo.gym.sandbox.id
+    requirement_level:
+      conditionally_required: If the command returned a result.
+  - ref: nemo.gym.sandbox.return_code
+    requirement_level:
+      conditionally_required: If the command returned a result.
+  - ref: nemo.gym.sandbox.error_type
+    requirement_level:
+      conditionally_required: If the command's result reports an error.
+  - ref: nemo.gym.rollout.id
+    requirement_level:
+      conditionally_required: If a rollout id is current when the operation runs.
+  annotations:
+    constant: GYM_SANDBOX_EXEC
+- id: span.gym.sandbox.stop
+  type: span
+  span_kind: internal
+  stability: development
+  brief: Stopping a sandbox through its provider.
+  attributes:
+  - ref: nemo.gym.sandbox.provider
+    requirement_level: required
+  - ref: nemo.gym.sandbox.id
+    requirement_level: required
+  - ref: nemo.gym.sandbox.request.id
+    requirement_level:
+      conditionally_required: >-
+        If this handle started the sandbox; a handle that only connected to one has none.
+  - ref: nemo.gym.rollout.id
+    requirement_level:
+      conditionally_required: If a rollout id is current when the operation runs.
+  annotations:
+    constant: GYM_SANDBOX_STOP
+- id: span.gym.checkpoint.coordinate.commit
+  type: span
+  span_kind: internal
+  stability: development
+  brief: >-
+    The controller having every participant write its state for the episodes that will continue.
+  attributes:
+  - ref: nemo.gym.checkpoint.id
+    requirement_level: required
+  - ref: nemo.gym.checkpoint.participant_kind
+    requirement_level: required
+  - ref: nemo.gym.checkpoint.instance
+    requirement_level: required
+  - ref: nemo.gym.checkpoint.participants
+    requirement_level: required
+  - ref: nemo.gym.checkpoint.episodes
+    requirement_level: required
+  annotations:
+    constant: GYM_CHECKPOINT_COORDINATE_COMMIT

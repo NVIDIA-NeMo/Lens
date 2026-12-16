@@ -107,6 +107,28 @@ def test_refs_resolve_to_model_attributes(kind: str) -> None:
     assert not dangling, f"{kind} records referencing undefined attributes: {dangling}"
 
 
+_BUCKETS = {"productive", "overhead", "idle", "wasted"}
+
+
+def test_bucket_annotation_matches_rl_bucket_ref() -> None:
+    """A span record states a bucket exactly when its spans carry ``rl.bucket``.
+
+    Weaver does not read ``annotations``, so nothing else catches a misspelt bucket, or one
+    stated on a span that carries none and would be read as a default.
+    """
+    problems = []
+    for group, src in _groups("span"):
+        bucket = group.get("annotations", {}).get("bucket")
+        carries = any(a.get("ref") == "rl.bucket" for a in group.get("attributes", []))
+        if bucket is not None and bucket not in _BUCKETS:
+            problems.append(f"{group['id']} ({src}): unknown bucket {bucket!r}")
+        if carries != (bucket is not None):
+            problems.append(
+                f"{group['id']} ({src}): references rl.bucket={carries}, annotations.bucket={bucket!r}"
+            )
+    assert not problems, f"`annotations.bucket` out of step with `rl.bucket`: {problems}"
+
+
 def test_no_duplicate_wire_names() -> None:
     names = [_wire_name(g) for kind in ("span", "event") for g, _ in _groups(kind)]
     dups = sorted({n for n in names if names.count(n) > 1})
