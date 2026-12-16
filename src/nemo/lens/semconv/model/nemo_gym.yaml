@@ -1,0 +1,357 @@
+# nemo.gym.* attribute names: what the gym.* spans (gym_spans.yaml) carry. Spelled as NeMo-Gym
+# sets them today, authored from NeMo-Gym at commit aba212f7 and from production traces.
+# NeMo-Gym owns these names; a change goes through NeMo-Gym. The briefs and notes are
+# pending review by a NeMo-Gym owner.
+#
+# Recorded: names that NeMo-Gym's provider-independent code sets under a fixed key and that
+# production spans carry. gym_spans.yaml records only some of the spans NeMo-Gym emits, so a
+# note here can name a span that file leaves out, and an attribute can be referenced by no
+# recorded span.
+#
+# Not here:
+# - Keys a sandbox provider sets on its own: `nemo.gym.sandbox.sample.*` and
+#   `nemo.gym.sandbox.submitted.*`.
+# - Keys with an index in them: `nemo.gym.sandbox.allocation.component.<n>.*` and
+#   `nemo.gym.sandbox.requested.sidecar.<n>.*`.
+# - Names NeMo-Gym defines that the recorded spans did not carry in production, and names it
+#   sets on metrics only.
+# - `process.pid`, which the server startup spans carry: an upstream OTel name.
+groups:
+- id: registry.nemo.gym
+  type: attribute_group
+  brief: nemo.gym.* attribute names.
+  attributes:
+  # Rollout identity and routing.
+  - id: nemo.gym.rollout.id
+    type: string
+    stability: development
+    brief: NeMo-Gym's correlation id for one rollout.
+    note: >-
+      The id NeMo-Gym already passes between its servers for one rollout. It is set on a span only
+      when a rollout id is current where the span is opened, so a call made outside a rollout has
+      none. It joins the spans of one rollout across the agent, model and resources servers and the
+      sandbox, including spans in different traces.
+    annotations:
+      constant: NEMO_GYM_ROLLOUT_ID
+  - id: nemo.gym.rollout.dispatch.name
+    type: string
+    stability: development
+    brief: The name a rollout was dispatched under.
+    note: >-
+      The same value NeMo-Gym's rollout counters record under this key, so spans and metrics join on
+      it. It can differ from `nemo.gym.http.destination.server.name` for a row routed by agent.
+    annotations:
+      constant: NEMO_GYM_ROLLOUT_DISPATCH_NAME
+  - id: nemo.gym.rollout.repeat
+    type: int
+    stability: development
+    brief: Which repeat of its task a dispatched rollout is.
+    note: >-
+      The rollout index of the collector row. Set only when the row carries one as an integer.
+    annotations:
+      constant: NEMO_GYM_ROLLOUT_REPEAT
+  - id: nemo.gym.rollout.reward
+    type: double
+    stability: development
+    brief: The reward a verification returned for a rollout.
+    note: >-
+      Set on `gym.verify` from the result of the call. Absent for a masked sample and for a result
+      with no finite numeric reward, so a missing value is not a reward of zero.
+    annotations:
+      constant: NEMO_GYM_ROLLOUT_REWARD
+  - id: nemo.gym.task.id
+    type: string
+    stability: development
+    brief: The id of the task a dispatched rollout belongs to.
+    note: >-
+      Read from the collector row. Set only when the row carries a task id.
+    annotations:
+      constant: NEMO_GYM_TASK_ID
+  - id: nemo.gym.http.destination.server.name
+    type: string
+    stability: development
+    brief: The configured name of the Gym server an outbound call goes to.
+    note: >-
+      On `gym.rollout.dispatch` it is the server the rollout is sent to. NeMo-Gym's HTTP
+      connection-pool metrics use the same key.
+    annotations:
+      constant: NEMO_GYM_HTTP_DESTINATION_SERVER_NAME
+  # Server identity.
+  - id: nemo.gym.server.name
+    type: string
+    stability: development
+    brief: The configured name of the Gym server that emitted the span.
+    note: >-
+      On `gym.startup.server` it is the server being started, which the supervisor names, not the
+      process that emitted the span.
+    annotations:
+      constant: NEMO_GYM_SERVER_NAME
+  - id: nemo.gym.server.type
+    type: string
+    stability: development
+    brief: The kind of Gym server.
+    note: >-
+      The server's type as NeMo-Gym's configuration names it. A string, not an enum: the value set
+      is the producer's and may grow.
+    examples: ['resources_servers', 'responses_api_agents', 'responses_api_models']
+    annotations:
+      constant: NEMO_GYM_SERVER_TYPE
+  - id: nemo.gym.server.worker
+    type: boolean
+    stability: development
+    brief: Whether the process is a worker of a multi-process server.
+    note: >-
+      False for the process that starts the server and true for each worker process it runs. The
+      `gym.server.startup.worker` spans are the ones with a true value.
+    annotations:
+      constant: NEMO_GYM_SERVER_WORKER
+  # Startup.
+  - id: nemo.gym.startup.stage
+    type: string
+    stability: development
+    brief: The name of the startup stage a span covers.
+    note: >-
+      The last segment of the stage span's name, so stages can be grouped without parsing the name.
+      NeMo-Gym's startup-stage metric uses the same key.
+    examples: ['load_config', 'init_telemetry', 'uvicorn_startup']
+    annotations:
+      constant: NEMO_GYM_STARTUP_STAGE
+  - id: nemo.gym.startup.outcome
+    type: string
+    stability: development
+    brief: How a startup ended.
+    note: >-
+      `ready` when every server answered a health probe; `timeout`, `interrupted` or `failed` when
+      startup was abandoned. On `gym.startup.server` it is that server's outcome. Production traces
+      contained only `ready`; the other values come from the code.
+    examples: ['ready', 'timeout', 'interrupted', 'failed']
+    annotations:
+      constant: NEMO_GYM_STARTUP_OUTCOME
+  # Sandbox operations.
+  - id: nemo.gym.sandbox.provider
+    type: string
+    stability: development
+    brief: The name of the sandbox provider that served the operation.
+    examples: ['opensandbox']
+    annotations:
+      constant: NEMO_GYM_SANDBOX_PROVIDER
+  - id: nemo.gym.sandbox.id
+    type: string
+    stability: development
+    brief: The provider's id for one sandbox.
+    note: >-
+      Known only once the provider has created the sandbox, so a start that failed has none.
+    annotations:
+      constant: NEMO_GYM_SANDBOX_ID
+  - id: nemo.gym.sandbox.request.id
+    type: string
+    stability: development
+    brief: NeMo-Gym's id for one logical request for a sandbox.
+    note: >-
+      Generated when the sandbox is requested, before the provider is called, so it exists even if
+      provisioning never succeeds. It joins `gym.sandbox.request` to the start, the resource
+      readings and the later operations on the sandbox that request produced.
+    annotations:
+      constant: NEMO_GYM_SANDBOX_REQUEST_ID
+  - id: nemo.gym.sandbox.return_code
+    type: int
+    stability: development
+    brief: The exit code of a command run in a sandbox.
+    annotations:
+      constant: NEMO_GYM_SANDBOX_RETURN_CODE
+  - id: nemo.gym.sandbox.error_type
+    type: string
+    stability: development
+    brief: The kind of error a sandbox command ended with.
+    note: >-
+      Taken from the command's result. Absent when the command reported no error.
+    annotations:
+      constant: NEMO_GYM_SANDBOX_ERROR_TYPE
+  - id: nemo.gym.sandbox.transfer.size_bytes
+    type: int
+    stability: development
+    brief: The number of bytes an upload or download moved.
+    annotations:
+      constant: NEMO_GYM_SANDBOX_TRANSFER_SIZE_BYTES
+  # What a sandbox request asked for. An absent amount is unspecified, never zero.
+  - id: nemo.gym.sandbox.requested.count
+    type: int
+    stability: development
+    brief: The number of sandboxes one request asks for.
+    note: >-
+      Always 1 today: one request asks for one sandbox.
+    annotations:
+      constant: NEMO_GYM_SANDBOX_REQUESTED_COUNT
+  - id: nemo.gym.sandbox.requested.sidecar_count
+    type: int
+    stability: development
+    brief: The number of sidecars the requested sandbox declares.
+    annotations:
+      constant: NEMO_GYM_SANDBOX_REQUESTED_SIDECAR_COUNT
+  - id: nemo.gym.sandbox.requested.cpu
+    type: double
+    stability: development
+    brief: The CPU cores the sandbox request declares.
+    note: >-
+      The declared shape, not what the provider allocated. Absent when the request declares none.
+    annotations:
+      constant: NEMO_GYM_SANDBOX_REQUESTED_CPU
+  - id: nemo.gym.sandbox.requested.memory_mib
+    type: double
+    stability: development
+    brief: The memory, in MiB, the sandbox request declares.
+    note: >-
+      The declared shape, not what the provider allocated. Absent when the request declares none.
+    annotations:
+      constant: NEMO_GYM_SANDBOX_REQUESTED_MEMORY_MIB
+  - id: nemo.gym.sandbox.requested.disk_gib
+    type: double
+    stability: development
+    brief: The disk, in GiB, the sandbox request declares.
+    note: >-
+      The declared shape, not what the provider allocated. Absent when the request declares none.
+    annotations:
+      constant: NEMO_GYM_SANDBOX_REQUESTED_DISK_GIB
+  # Sandbox resource readings.
+  - id: nemo.gym.sandbox.resource.final
+    type: boolean
+    stability: development
+    brief: Whether a resource reading is the last one taken for its sandbox.
+    note: >-
+      True for the readings taken when the sandbox's sampler stops, false for the ones before.
+    annotations:
+      constant: NEMO_GYM_SANDBOX_RESOURCE_FINAL
+  - id: nemo.gym.sandbox.resource.status
+    type: string
+    stability: development
+    brief: Whether the provider returned a resource reading.
+    note: >-
+      `ok` when the provider answered, `unavailable` when the read raised or timed out. A reading
+      that was cancelled sets neither.
+    examples: ['ok', 'unavailable']
+    annotations:
+      constant: NEMO_GYM_SANDBOX_RESOURCE_STATUS
+  - id: nemo.gym.sandbox.resource.error_type
+    type: string
+    stability: development
+    brief: The exception type of a resource reading that failed.
+    note: >-
+      Set together with a status of `unavailable`.
+    annotations:
+      constant: NEMO_GYM_SANDBOX_RESOURCE_ERROR_TYPE
+  # What the provider allocated to a sandbox.
+  - id: nemo.gym.sandbox.allocation.source
+    type: string
+    stability: development
+    brief: Where the provider read the allocation from.
+    annotations:
+      constant: NEMO_GYM_SANDBOX_ALLOCATION_SOURCE
+  - id: nemo.gym.sandbox.allocation.component_count
+    type: int
+    stability: development
+    brief: The number of components the allocation lists.
+    note: >-
+      Each component's name, requests and limits are carried under
+      `nemo.gym.sandbox.allocation.component.<n>.*`, which this registry does not record.
+    annotations:
+      constant: NEMO_GYM_SANDBOX_ALLOCATION_COMPONENT_COUNT
+  - id: nemo.gym.sandbox.allocation.designator.kind
+    type: string
+    stability: development
+    brief: The kind of infrastructure object that backs the sandbox.
+    note: >-
+      Says how to read `nemo.gym.sandbox.allocation.designator.id`.
+    annotations:
+      constant: NEMO_GYM_SANDBOX_ALLOCATION_DESIGNATOR_KIND
+  - id: nemo.gym.sandbox.allocation.designator.id
+    type: string
+    stability: development
+    brief: The id of the infrastructure object that backs the sandbox.
+    note: >-
+      An opaque identity, meaningful within its scope. Not a network endpoint.
+    annotations:
+      constant: NEMO_GYM_SANDBOX_ALLOCATION_DESIGNATOR_ID
+  - id: nemo.gym.sandbox.allocation.designator.scope
+    type: string
+    stability: development
+    brief: The deployment, cluster or daemon in which the designator id is meaningful.
+    annotations:
+      constant: NEMO_GYM_SANDBOX_ALLOCATION_DESIGNATOR_SCOPE
+  - id: nemo.gym.sandbox.allocation.host.kind
+    type: string
+    stability: development
+    brief: The kind of host the sandbox was placed on.
+    note: >-
+      Says how to read `nemo.gym.sandbox.allocation.host.id`.
+    annotations:
+      constant: NEMO_GYM_SANDBOX_ALLOCATION_HOST_KIND
+  - id: nemo.gym.sandbox.allocation.host.id
+    type: string
+    stability: development
+    brief: The id of the host the sandbox was placed on.
+    note: >-
+      An opaque identity, meaningful within its scope. Not a network endpoint.
+    annotations:
+      constant: NEMO_GYM_SANDBOX_ALLOCATION_HOST_ID
+  - id: nemo.gym.sandbox.allocation.host.scope
+    type: string
+    stability: development
+    brief: The deployment, cluster or daemon in which the host id is meaningful.
+    annotations:
+      constant: NEMO_GYM_SANDBOX_ALLOCATION_HOST_SCOPE
+  # Partial-rollout checkpoint coordination.
+  - id: nemo.gym.checkpoint.id
+    type: string
+    stability: development
+    brief: The id of the partial-rollout checkpoint an operation belongs to.
+    annotations:
+      constant: NEMO_GYM_CHECKPOINT_ID
+  - id: nemo.gym.checkpoint.participant_kind
+    type: string
+    stability: development
+    brief: The kind of participant that ran a checkpoint operation.
+    note: >-
+      `controller` on the `gym.checkpoint.coordinate.*` spans. NeMo-Gym's checkpoint metrics use the
+      same key.
+    examples: ['controller']
+    annotations:
+      constant: NEMO_GYM_CHECKPOINT_PARTICIPANT_KIND
+  - id: nemo.gym.checkpoint.instance
+    type: string
+    stability: development
+    brief: Which instance of its kind ran a checkpoint operation.
+    note: >-
+      `coordination` on the `gym.checkpoint.coordinate.*` spans.
+    examples: ['coordination']
+    annotations:
+      constant: NEMO_GYM_CHECKPOINT_INSTANCE
+  - id: nemo.gym.checkpoint.participants
+    type: int
+    stability: development
+    brief: The number of participants a coordinating operation or prepare stage addresses.
+    note: >-
+      On an operation span it counts every participant; on a `gym.checkpoint.coordinate.prepare.*`
+      stage span it counts the participants of that kind, and can be zero.
+    annotations:
+      constant: NEMO_GYM_CHECKPOINT_PARTICIPANTS
+  - id: nemo.gym.checkpoint.prepared
+    type: boolean
+    stability: development
+    brief: Whether every kind of participant was ready by the deadline.
+    note: >-
+      False when the prepare stopped at a kind that was not ready. Production traces contained only
+      true; the false value comes from the code.
+    annotations:
+      constant: NEMO_GYM_CHECKPOINT_PREPARED
+  - id: nemo.gym.checkpoint.episodes
+    type: int
+    stability: development
+    brief: The number of episodes a checkpoint operation covers.
+    annotations:
+      constant: NEMO_GYM_CHECKPOINT_EPISODES
+  - id: nemo.gym.checkpoint.rollouts
+    type: int
+    stability: development
+    brief: The number of rollouts a checkpoint operation covers.
+    annotations:
+      constant: NEMO_GYM_CHECKPOINT_ROLLOUTS
