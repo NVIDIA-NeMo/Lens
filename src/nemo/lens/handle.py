@@ -17,6 +17,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import uuid
 from collections.abc import Mapping
@@ -24,11 +25,14 @@ from typing import TYPE_CHECKING
 
 from opentelemetry import metrics, trace
 
+from nemo.lens._gc_diagnostics import _GCDiagnostics
+
 if TYPE_CHECKING:
     from nemo.lens.config import NemoLensConfig
 
 _INSTRUMENTATION_SCOPE = "nemo.lens"
 _INITIALIZED = False
+_logger = logging.getLogger(__name__)
 
 
 def ensure_run_id(
@@ -59,6 +63,7 @@ class TelemetryHandle:
         self._meter = meter
         self.is_exporting = is_exporting
         self._shutdown_done = False
+        self._gc_diagnostics: _GCDiagnostics | None = None
 
     @property
     def tracer(self) -> trace.Tracer:
@@ -76,6 +81,12 @@ class TelemetryHandle:
         if self._shutdown_done:
             return
         self._shutdown_done = True
+        if self._gc_diagnostics is not None:
+            try:
+                self._gc_diagnostics.close(timeout_ms=timeout_ms)
+            except Exception:
+                # A diagnostics backend failure must not skip provider shutdown.
+                _logger.exception("Failed to drain cyclic GC diagnostics")
         tracer_provider = trace.get_tracer_provider()
         if hasattr(tracer_provider, "force_flush"):
             tracer_provider.force_flush(timeout_millis=timeout_ms)
@@ -164,4 +175,14 @@ def setup_telemetry(
 
     tracer = trace.get_tracer(_INSTRUMENTATION_SCOPE)
     meter = metrics.get_meter(_INSTRUMENTATION_SCOPE)
-    return TelemetryHandle(tracer=tracer, meter=meter, is_exporting=config.enabled)
+    handle = TelemetryHandle(tracer=tracer, meter=meter, is_exporting=config.enabled)
+    if config.enabled and config.metrics_enabled and config.gc_diagnostics_enabled:
+        try:
+            handle._gc_diagnostics = _GCDiagnostics(meter, config)
+            handle._gc_diagnostics.start()
+        except Exception:
+            # Provider setup succeeded: do not strand its threads on a
+            # diagnostics startup failure before returning the handle.
+            handle.shutdown()
+            raise
+    return handle
