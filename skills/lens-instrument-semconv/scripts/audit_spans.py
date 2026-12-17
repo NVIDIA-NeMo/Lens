@@ -40,7 +40,9 @@ it looks for the registered span name in ``<TARGET_PATH>`` and prints one row:
 
 ``--shim`` names a module that holds span helpers (the stage-one telemetry shim, or the
 framework's own telemetry module). Names inside it count where its helpers are called,
-not where they are defined. ``--missing`` overrides a ``template`` row whose template
+not where they are defined. A shim rendered by ``lens-migrate-onelogger`` is recognised
+without ``--shim`` and a note says so; any other helper module must be named, or every
+span it defines a helper for reads as ``instrumented``. ``--missing`` overrides a ``template`` row whose template
 cannot produce the name; ``--instrumented`` overrides a ``missing`` row whose name is
 built at run time in a way the scan cannot follow. Both show the reason in the row. A second table lists every span name the code emits that the
 registry does not hold, and a last line names every module outside the ``--shim``
@@ -82,6 +84,8 @@ FORMAT_FIELD = re.compile(r"\{[^{}]*\}|%[sdr]")
 WILD = "[a-z0-9_]+"  # one segment: `rl.{algorithm}.evaluate`, `rl.data_plane.{op}`
 WILD_ANY = "[a-z0-9_.]+"
 MAX_SITES = 3
+# Module-level names every shim rendered by lens-migrate-onelogger defines.
+RENDERED_SHIM_NAMES = frozenset({"NAMESPACE", "ENV_PREFIX", "is_enabled", "setup", "shutdown"})
 
 
 def _callee(node: ast.AST) -> str | None:
@@ -115,6 +119,16 @@ class _Module:
             ):
                 return True
         return False
+
+    def is_rendered_shim(self) -> bool:
+        """Whether this is a telemetry shim rendered by the ``lens-migrate-onelogger`` skill."""
+        names: set[str] = set()
+        for node in self.tree.body:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                names.add(node.name)
+            elif isinstance(node, ast.Assign):
+                names.update(t.id for t in node.targets if isinstance(t, ast.Name))
+        return names >= RENDERED_SHIM_NAMES
 
     def outer_function(self, node: ast.AST) -> str | None:
         """The module-level function ``node`` sits in, if any."""
@@ -205,6 +219,7 @@ def scan(target: Path, shims: list[Path]) -> dict:
     modules: list[tuple[_Module, bool]] = []
     skipped: list[str] = []
     importers: list[str] = []
+    detected_shims: list[str] = []
 
     for path in python_files(target):
         try:
@@ -212,7 +227,12 @@ def scan(target: Path, shims: list[Path]) -> dict:
         except SyntaxError:
             skipped.append(relative(path, target))
             continue
-        modules.append((module, path.resolve() in shim_paths))
+        in_shim = path.resolve() in shim_paths
+        if not in_shim and module.is_rendered_shim():
+            # Left as ordinary code, every helper definition would read as a call site.
+            in_shim = True
+            detected_shims.append(module.rel)
+        modules.append((module, in_shim))
     for shim in shims:
         if shim.resolve() not in {m.path.resolve() for m, _ in modules}:
             modules.append((_Module(shim, shim.name), True))
@@ -300,6 +320,7 @@ def scan(target: Path, shims: list[Path]) -> dict:
         "python_files": len(modules),
         "skipped": skipped,
         "importers": sorted(importers),
+        "detected_shims": detected_shims,
     }
 
 
@@ -416,6 +437,19 @@ def audit(
     stale = stale_note(catalog)
     if stale:
         notes.append(stale)
+    if found["detected_shims"]:
+        notes.append(
+            "read as a helper module without --shim, because it is a shim rendered by "
+            "lens-migrate-onelogger: "
+            + ", ".join(found["detected_shims"])
+            + ". Its span names count where its helpers are called, not where they are defined."
+        )
+    elif not shims and found["importers"]:
+        notes.append(
+            "no --shim was given, and the telemetry importers listed above were read as "
+            "ordinary code. If one of them only defines span helpers, rerun with --shim "
+            "<that file>: otherwise every span it has a helper for reads as instrumented."
+        )
     if found["skipped"]:
         notes.append(
             "not parsed, so not audited (newer syntax than this interpreter; rerun with the "
@@ -425,7 +459,7 @@ def audit(
         "profile": profile,
         "title": spec["title"],
         "target": str(target),
-        "shims": [str(s) for s in shims],
+        "shims": [str(s) for s in shims] + found["detected_shims"],
         "python_files": found["python_files"],
         "catalog_generated_on": catalog.get("generated_on"),
         "rows": rows,

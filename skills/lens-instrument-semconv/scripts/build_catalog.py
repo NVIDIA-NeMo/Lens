@@ -40,7 +40,6 @@ from __future__ import annotations
 
 import argparse
 import datetime
-import hashlib
 import importlib.util
 import json
 import sys
@@ -86,13 +85,11 @@ def build(model_dir: Path) -> dict:
     import yaml
 
     files = sorted(p for p in model_dir.glob("*.yaml") if p.name != "manifest.yaml")
-    digest = hashlib.sha256()
     attributes: dict[str, dict] = {}
     spans: dict[str, dict] = {}
     events: dict[str, dict] = {}
     for path in files:
         raw = path.read_bytes()
-        digest.update(path.name.encode() + b"\0" + raw + b"\0")
         doc = yaml.safe_load(raw) or {}
         for group in doc.get("groups", []):
             kind = group.get("type")
@@ -134,7 +131,6 @@ def build(model_dir: Path) -> dict:
         "schema_version": SCHEMA_VERSION,
         "generated_by": "skills/lens-instrument-semconv/scripts/build_catalog.py",
         "model_files": [p.name for p in files],
-        "model_sha256": digest.hexdigest(),
         "spans": dict(sorted(spans.items())),
         "events": dict(sorted(events.items())),
         "attributes": dict(sorted(attributes.items())),

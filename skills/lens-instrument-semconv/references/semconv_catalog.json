@@ -20,7 +20,6 @@
     "slurm.yaml",
     "wandb.yaml"
   ],
-  "model_sha256": "d4e8821a3384bcede5700f3b15627872600a4cb5c60b687e5613f46e8503c042",
   "spans": {
     "gym.checkpoint.coordinate.commit": {
       "constant": "GYM_CHECKPOINT_COORDINATE_COMMIT",

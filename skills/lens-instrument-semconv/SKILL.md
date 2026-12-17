@@ -107,7 +107,11 @@ locations it lists: the counts are leads, and the loop itself decides.
 python3 "${CLAUDE_SKILL_DIR}/scripts/audit_spans.py" <TARGET_PATH> --profile <PROFILE> --shim <SHIM_PATH>
 ```
 
-Leave `--shim <SHIM_PATH>` out when the code has no module that holds span helpers. It
+Leave `--shim <SHIM_PATH>` out when the code has no module that holds span helpers. A
+shim rendered by `lens-migrate-onelogger` is recognised without the flag and a `note:`
+line names it. Any other helper module (the framework's own telemetry file) must be
+passed: read as ordinary code, each helper it defines makes its span read as
+`instrumented` whether or not anything calls it. It
 prints one row per unit of work with its registered span, bucket and status, then the
 span names the code emits that the registry does not hold, then the modules that import
 `nemo.lens` or `opentelemetry`.

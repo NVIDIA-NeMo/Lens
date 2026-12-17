@@ -535,6 +535,42 @@ def test_audit_of_the_instrumented_example_counts_helper_calls(audit) -> None:
     assert result["telemetry_importers"] == []
 
 
+def test_audit_reads_a_rendered_shim_as_a_helper_module_without_the_flag(
+    audit, base_shim, tmp_path
+) -> None:
+    # An uninstrumented loop beside a shim nothing calls: no span is emitted.
+    (tmp_path / "train.py").write_text("def train():\n    pass\n")
+    (tmp_path / "telemetry.py").write_text(base_shim)
+    result = audit.audit(tmp_path, "pretraining", [])
+    assert "instrumented" not in result["summary"]
+    assert result["shims"] == ["telemetry.py"]
+    assert result["telemetry_importers"] == []
+    assert any("without --shim" in note for note in result["notes"])
+    assert "helper modules: telemetry.py" in audit.render(result)
+
+    # With or without the flag the instrumented example reads the same.
+    after = STAGE_ONE_EXAMPLE / "after"
+    named = audit.audit(after, "pretraining", [after / "telemetry.py"])
+    found = audit.audit(after, "pretraining", [])
+    assert found["summary"] == named["summary"]
+    assert [row["status"] for row in found["rows"]] == [row["status"] for row in named["rows"]]
+    assert not named["notes"]
+
+
+def test_audit_says_when_telemetry_importers_were_read_as_ordinary_code(audit, tmp_path) -> None:
+    (tmp_path / "my_telemetry.py").write_text(
+        "from nemo.lens.semconv import spans\n"
+        "def iteration_span(managed_span, group):\n"
+        "    return managed_span(group, spans.NV_DL_TRAINING_ITERATION)\n"
+    )
+    result = audit.audit(tmp_path, "pretraining", [])
+    assert result["telemetry_importers"] == ["my_telemetry.py"]
+    assert any("rerun with --shim" in note for note in result["notes"])
+    named = audit.audit(tmp_path, "pretraining", [tmp_path / "my_telemetry.py"])
+    assert not named["notes"]
+    assert "instrumented" not in named["summary"]
+
+
 def test_audit_of_the_stage_one_example_lists_what_stage_two_adds(audit) -> None:
     after = STAGE_ONE_EXAMPLE / "after"
     result = audit.audit(after, "pretraining", [after / "telemetry.py"])
