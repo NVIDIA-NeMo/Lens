@@ -177,8 +177,14 @@ def test_the_example_shim_is_the_rendered_template(render_shim):
     rendered = render_shim.render("example", "EXAMPLE_OTEL")
     assert rendered == (EXAMPLE / "after" / "telemetry.py").read_text()
     assert "__NAMESPACE__" not in rendered and "__ENV_PREFIX__" not in rendered
+    assert 'SERVICE_NAME = "nv.dl.training"' in rendered
+    assert 'SERVICE_NAME = "my-trainer"' in render_shim.render(
+        "example", "EXAMPLE_OTEL", "my-trainer"
+    )
     with pytest.raises(ValueError):
         render_shim.render("Not-A-Namespace", "EXAMPLE_OTEL")
+    with pytest.raises(ValueError):
+        render_shim.render("example", "EXAMPLE_OTEL", "not a name")
 
 
 def test_inventory_lists_every_timer_of_the_before_example(find_calls):
@@ -257,8 +263,11 @@ def test_check_catches_a_literal_name_a_second_importer_and_a_dropped_call(
 ):
     tree = tmp_path / "after"
     shutil.copytree(EXAMPLE / "after", tree)
+    # The second line is the shim's own service name; outside the shim it is a literal.
     (tree / "extra.py").write_text(
-        'from opentelemetry import trace\nNAME = "nv.dl.training.iteration"\n'
+        "from opentelemetry import trace\n"
+        'NAME = "nv.dl.training.iteration"\n'
+        'SERVICE_NAME = "nv.dl.training"\n'
     )
     train = tree / "train.py"
     train.write_text(
@@ -269,7 +278,8 @@ def test_check_catches_a_literal_name_a_second_importer_and_a_dropped_call(
     }
     assert results["shim-only-importer"]["details"] == ["extra.py: imports opentelemetry"]
     assert results["no-literal-names"]["details"] == [
-        'extra.py:2: literal "nv.dl.training.iteration"'
+        'extra.py:2: literal "nv.dl.training.iteration"',
+        'extra.py:3: literal "nv.dl.training"',
     ]
     assert results["onelogger-kept"]["details"] == [
         "on_model_init_end: 1 call(s) in the baseline, 0 now"
@@ -531,6 +541,54 @@ def test_begin_and_end_span_a_pair_split_across_functions(load_shim, monkeypatch
     (child,) = [s for s in finished if s.name == spans.NV_DL_TRAINING_ITERATION_OPTIMIZER_STEP]
     assert child.parent.span_id == iterations[0].context.span_id
     assert [s.status.is_ok or s.status.status_code.name for s in iterations][2] == "ERROR"
+
+
+def test_a_checkpoint_load_inside_startup_is_still_a_root_span(load_shim):
+    shim = load_shim()
+    exporter = InMemorySpanExporter()
+    shim.setup(rank=0, world_size=1, enabled=True, span_exporter=exporter)
+    with shim.startup_span():
+        with shim.model_init_span():
+            pass
+        with shim.checkpoint_load_span(source_path=Path("ckpt")):
+            pass
+        with shim.dataloader_init_span():
+            pass
+    shim.shutdown()
+    by_name = {s.name: s for s in exporter.get_finished_spans()}
+    startup = by_name[spans.NV_DL_TRAINING_STARTUP]
+    load = by_name[spans.NV_DL_TRAINING_CHECKPOINT_LOAD]
+
+    assert load.parent is None
+    assert load.context.trace_id != startup.context.trace_id
+    # The spans opened after the load are children of startup again.
+    for name in (spans.NV_DL_TRAINING_STARTUP_MODEL_INIT, spans.NV_DL_TRAINING_STARTUP_DATALOADER):
+        assert by_name[name].parent.span_id == startup.context.span_id
+
+
+@pytest.mark.parametrize(
+    ("env", "argument", "expected"),
+    [
+        (None, None, "nv.dl.training"),  # the name the shim was rendered with
+        ("from-env", None, "from-env"),
+        ("from-env", "from-caller", "from-caller"),
+    ],
+)
+def test_setup_exports_a_training_service_name_by_default(
+    load_shim, monkeypatch, env, argument, expected
+):
+    monkeypatch.delenv("OTEL_SERVICE_NAME", raising=False)
+    if env:
+        monkeypatch.setenv("OTEL_SERVICE_NAME", env)
+    shim = load_shim()
+    assert shim.SERVICE_NAME == "nv.dl.training"
+    exporter = InMemorySpanExporter()
+    shim.setup(service_name=argument, rank=0, world_size=1, enabled=True, span_exporter=exporter)
+    with shim.startup_span():
+        pass
+    shim.shutdown()
+    (startup,) = exporter.get_finished_spans()
+    assert startup.resource.attributes["service.name"] == expected
 
 
 # -- the skill's eval fixtures --------------------------------------------------------

@@ -25,7 +25,8 @@ Read-only. Four checks, each printed as PASS or FAIL with the offending ``file:l
 - ``shim-only-importer``  ``<SHIM_PATH>`` is the only module under ``<TARGET_PATH>`` that
   imports ``nemo.lens`` or ``opentelemetry``.
 - ``no-literal-names``    no ``"nv.…"`` string literal outside the shim, and none in the
-  shim except the package's own ``nv.<namespace>.*`` names. Registry names are imported.
+  shim except the package's own ``nv.<namespace>.*`` names and its ``SERVICE_NAME`` (a
+  service name is not a registry name). Registry names are imported.
 - ``hooks``               every OneLogger timer that has a Lens span has its shim helper
   at the call site: the start callback inside ``with <helper>(...)``, or
   ``begin(<helper>, ...)`` in the same function for a pair split across functions.
@@ -220,14 +221,16 @@ def check(
     # no-literal-names
     details = []
     namespace = None
+    service_name = None  # the node, not the text: the same text elsewhere is still a literal
     if shim_module is not None:
         for node in ast.walk(shim_module.tree):
-            if (
-                isinstance(node, ast.Assign)
-                and any(getattr(t, "id", None) == "NAMESPACE" for t in node.targets)
-                and isinstance(node.value, ast.Constant)
-            ):
+            if not (isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant)):
+                continue
+            targets = {getattr(t, "id", None) for t in node.targets}
+            if "NAMESPACE" in targets:
                 namespace = node.value.value
+            if "SERVICE_NAME" in targets:
+                service_name = node.value
     for module in modules:
         for node in ast.walk(module.tree):
             if not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
@@ -235,7 +238,7 @@ def check(
             if not NV_NAME.match(node.value):
                 continue
             private = namespace is not None and node.value.startswith(f"nv.{namespace}.")
-            if module is shim_module and private:
+            if module is shim_module and (private or node is service_name):
                 continue
             details.append(f'{module.rel}:{node.lineno}: literal "{node.value}"')
     results.append(

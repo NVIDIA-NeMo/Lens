@@ -178,6 +178,7 @@ def test_startup_spans_nest_under_the_startup_root(after, monkeypatch, tmp_path)
     _, _, finished = _run_with_spans(after, monkeypatch, tmp_path)
     (startup,) = _named(finished, spans.NV_DL_TRAINING_STARTUP)
     assert startup.parent is None
+    assert startup.resource.attributes["service.name"] == "nv.dl.training"
     for name in (spans.NV_DL_TRAINING_STARTUP_MODEL_INIT, spans.NV_DL_TRAINING_STARTUP_DATALOADER):
         (child,) = _named(finished, name)
         assert child.parent.span_id == startup.context.span_id
@@ -216,6 +217,8 @@ def test_a_pretrained_checkpoint_is_loaded_under_a_load_span(after, monkeypatch,
     torch.save(after.SimpleModel().state_dict(), pretrained)
     _, one_logger, finished = _run_with_spans(after, monkeypatch, tmp_path)
     (load,) = _named(finished, spans.NV_DL_TRAINING_CHECKPOINT_LOAD)
+    # A root span, though the load runs while the startup span is open.
+    assert load.parent is None
     assert load.attributes[attributes.NV_DL_TRAINING_CHECKPOINT_SOURCE_PATH] == str(pretrained)
     assert "on_load_checkpoint_start" in [name for name, _ in one_logger.calls]
 

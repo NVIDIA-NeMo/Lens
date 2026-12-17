@@ -7,7 +7,7 @@ skill does to a training loop that is instrumented with OneLogger callbacks.
 |---|---|
 | `before/train.py` | The dummy PyTorch workload from one-logger-utils (`examples/example_code_pytorch.py`), adapted to run in seconds and to exercise every OneLogger timer. Its docstring lists the adaptations. |
 | `after/train.py` | The same file after the skill ran: every OneLogger call is still there, and a helper from `telemetry.py` wraps each one. |
-| `after/telemetry.py` | The shim the skill renders (`--namespace example --env-prefix EXAMPLE_OTEL`). It is the only module that imports `nemo.lens`, and a no-op when Lens is not installed. |
+| `after/telemetry.py` | The shim the skill renders (`--namespace example --env-prefix EXAMPLE_OTEL`), exporting `service.name` `nv.dl.training`. It is the only module that imports `nemo.lens`, and a no-op when Lens is not installed. |
 
 Both scripts need `torch`, which is not a Lens dependency. Neither needs the OneLogger
 package: when `one_logger_utils` is not installed, a stand-in records the callbacks.
@@ -26,7 +26,7 @@ The hook map the skill proposed for this workload:
 | `model_init` | partial | `nv.dl.training.startup.model_init` under `nv.dl.training.startup` | `startup_span()`, `model_init_span()` |
 | `optimizer_init` | gap | none; its time is inside `nv.dl.training.startup` | none |
 | `dataloader_init` | exact | `nv.dl.training.startup.dataloader` | `dataloader_init_span()` |
-| `load_checkpoint` | exact | `nv.dl.training.checkpoint.load` | `checkpoint_load_span(source_path=...)` |
+| `load_checkpoint` | exact | `nv.dl.training.checkpoint.load`, a root span beside `nv.dl.training.startup` | `checkpoint_load_span(source_path=...)` |
 | `app_train_loop` (`on_train_start` / `on_train_end`) | partial | `nv.dl.training.iter_block`, once per loop pass | `loop_pass_span(step)` |
 | `train_iterations` (`on_train_batch_*`) | exact | `nv.dl.training.iteration`, with `.forward_backward` and `.optimizer_step` | `iteration_span(step, is_first=...)`, `forward_backward_span()`, `optimizer_step_span()` |
 | `data_loading` | gap | none; its time is inside `nv.dl.training.iteration` | none |

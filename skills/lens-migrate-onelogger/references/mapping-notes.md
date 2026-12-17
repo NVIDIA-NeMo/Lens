@@ -21,7 +21,7 @@ the team makes once the dashboards built on the W&B fields have a replacement.
 | Timer | Span | Notes |
 |---|---|---|
 | `dataloader_init` | `NV_DL_TRAINING_STARTUP_DATALOADER` | A child of `NV_DL_TRAINING_STARTUP`. |
-| `load_checkpoint` | `NV_DL_TRAINING_CHECKPOINT_LOAD` | Recommended attributes: source path, source iteration, resume iteration. Pass a value only when the load code already holds it. |
+| `load_checkpoint` | `NV_DL_TRAINING_CHECKPOINT_LOAD` | A root span, not a child of `NV_DL_TRAINING_STARTUP`; the helper opens it as one wherever the load runs. Recommended attributes: source path, source iteration, resume iteration. Pass a value only when the load code already holds it. |
 | `train_iterations` | `NV_DL_TRAINING_ITERATION` | Required attributes `step`, `iteration.is_first`, `iteration.skipped`. Children `forward_backward` and `optimizer_step` have no OneLogger timer; add them where the loop makes the split obvious. |
 | `validation_loop` | `NV_DL_TRAINING_EVALUATE` | Required `step`: the training step the pass evaluates. |
 | `validation_iterations` | `NV_DL_TRAINING_EVALUATE_STEP` | The span is `evaluate.step`; `evaluate.iteration` is the attribute that numbers it. The names are easy to swap. |

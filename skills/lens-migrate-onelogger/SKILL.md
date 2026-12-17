@@ -51,10 +51,12 @@ namespace and the environment prefix end up in every launch script.
 |---|---|---|
 | `python3` | ≥ 3.9 (the scripts use the standard library only) | `python3 --version` |
 | `git` | any | `git --version` |
-| `nemo-lens` in the training environment, for Step 6 only | has `nemo.lens.semconv.spans` | `python3 -c "import nemo.lens.semconv.spans"` |
+| `nemo-lens[sdk]` in the training environment, for Step 6 only | has `nemo.lens.semconv.spans` and the OpenTelemetry SDK | `python3 -c "import nemo.lens.semconv.spans, opentelemetry.sdk"` |
 
 Per-user settings: none. The scripts read no environment variable and no credential.
-Without `nemo-lens`, Steps 1–5 still work; report Step 6 as not run.
+Without `nemo-lens`, Steps 1–5 still work; report Step 6 as not run. Plain `nemo-lens`
+without the `sdk` extra is not enough: the migrated trainer runs with telemetry off, and
+`setup()` raises as soon as `<ENV_PREFIX>_ENABLED=1` is set.
 
 ## Inputs
 
@@ -63,6 +65,7 @@ Without `nemo-lens`, Steps 1–5 still work; report Step 6 as not run.
 | `<TARGET_PATH>` | The directory of the code to migrate (for a single script, its folder) | The path the user named; else the folder holding the training entry point | `src/mytrainer` |
 | `<NAMESPACE>` | Span-group namespace, lowercase letters, digits, `_` | The package's import name; confirm in Step 2 | `mytrainer` |
 | `<ENV_PREFIX>` | Prefix of the environment variables that turn telemetry on | `<NAMESPACE>` in upper case plus `_OTEL`; confirm in Step 2 | `MYTRAINER_OTEL` |
+| `<SERVICE_NAME>` | The `service.name` every span of the process carries; backends group traces by it. Written into the shim | `nv.dl.training` for a training process, the name Lens's example trainers export; confirm in Step 2 | `nv.dl.training` |
 | `<SHIM_PATH>` | File the shim is written to | `<TARGET_PATH>/telemetry.py`; if that name is taken, `<TARGET_PATH>/lens_telemetry.py`; if Step 1 lists a `nemo.lens` importer, that file | `src/mytrainer/telemetry.py` |
 | `<BASELINE_PATH>` | Copy of `<TARGET_PATH>` from before the edits | The path Step 3 prints | `/tmp/tmp.Xk3/baseline` |
 | `<TRAIN_COMMAND>` | A short training run in which a save and an evaluation both fire | The project's README or launcher; ask the user if unclear | `python train.py --max-steps 20 --save-interval 10` |
@@ -105,7 +108,7 @@ Show the user, before editing anything:
 3. every timer under `UNMAPPED TIMERS`, with the question and the proposal from
    "Timers without a registered span" below;
 4. the config keys that become resource attributes, and the ones that are not carried;
-5. `<NAMESPACE>`, `<ENV_PREFIX>` and `<SHIM_PATH>`.
+5. `<NAMESPACE>`, `<ENV_PREFIX>`, `<SERVICE_NAME>` and `<SHIM_PATH>`.
 
 #### Timers without a registered span
 
@@ -137,7 +140,7 @@ Tell the user what a private span costs before they agree:
 
 Steps 3 and 4 write to the user's training code: one new file at `<SHIM_PATH>` and one
 or two lines at every hook. State that, and get the user's yes on the hook map and the
-three names first, unless they already asked for exactly this change. A wrong namespace
+four names first, unless they already asked for exactly this change. A wrong namespace
 or prefix is baked into every launch script later, so it is cheap to fix only now.
 
 ### Step 3 — Keep a baseline, then write the shim
@@ -150,7 +153,7 @@ The printed path is `<BASELINE_PATH>`. Step 5 compares against it to prove no On
 call was lost.
 
 ```bash
-python3 "${CLAUDE_SKILL_DIR}/scripts/render_shim.py" --namespace <NAMESPACE> --env-prefix <ENV_PREFIX> --out <SHIM_PATH>
+python3 "${CLAUDE_SKILL_DIR}/scripts/render_shim.py" --namespace <NAMESPACE> --env-prefix <ENV_PREFIX> --service-name <SERVICE_NAME> --out <SHIM_PATH>
 ```
 
 Do not edit the generated helpers: they set the attributes the registry requires, and
@@ -165,7 +168,8 @@ inventory rows:
 | Inventory row | Edit |
 |---|---|
 | `app_run` | `telemetry.setup(...)` right after `on_app_start`, on every rank; `telemetry.shutdown()` in a `finally` around the training body |
-| `model_init`, `dataloader_init`, `load_checkpoint` | `with telemetry.<helper>():` around the pair, all inside one `with telemetry.startup_span():` that closes before the loop |
+| `model_init`, `dataloader_init` | `with telemetry.<helper>():` around the pair, both inside one `with telemetry.startup_span():` that closes before the loop |
+| `load_checkpoint` | `with telemetry.checkpoint_load_span(...):` around the pair, where the load already is. The span is a root, not a child of `nv.dl.training.startup`; the helper opens it as one even while `startup_span` is open, so do not move the load |
 | `app_train_loop` | `with telemetry.loop_pass_span(step):` as the outermost statement of the loop **body** |
 | `train_iterations` | `with telemetry.iteration_span(step, is_first=...):` from the data fetch to the end callback; `forward_backward_span()` and `optimizer_step_span()` inside it where the two phases are separate statements |
 | `save_checkpoint` | `with telemetry.checkpoint_save_span(step):` around the pair |
@@ -278,7 +282,7 @@ Report back in exactly this format:
 ```markdown
 ## OneLogger → Lens migration: <TARGET_PATH>
 
-Shim: <SHIM_PATH> · namespace `<NAMESPACE>` · env prefix `<ENV_PREFIX>`
+Shim: <SHIM_PATH> · namespace `<NAMESPACE>` · env prefix `<ENV_PREFIX>` · service `<SERVICE_NAME>`
 
 ### Hook map
 | OneLogger timer | Match | Call site | Lens span | Helper |
@@ -357,6 +361,7 @@ read it. It suggests no `nv.dl.*` name and edits nothing until the user answers.
 | `literal "nv.dl.` | A span or attribute name was typed in training code | Replace it with a shim helper; a name the shim lacks goes in a helper below its marker |
 | `call(s) in the baseline,` … `now` | A OneLogger call was removed or duplicated | Restore the line from `<BASELINE_PATH>` |
 | `nemo-lens is installed but lacks nemo.lens.semconv.spans; telemetry is disabled.` | Lens predates the span registry | Install a Lens revision that has `nemo/lens/semconv/spans.py` |
+| `OpenTelemetry SDK is required for telemetry export but is not installed.` | `nemo-lens` is installed without its `sdk` extra and telemetry is enabled | Install `nemo-lens[sdk]` where training runs, then rerun the Prerequisites check command |
 | `setup_telemetry() has already been initialised for this process.` | Two modules set up Lens | Find the second importer with Step 5's `shim-only-importer` check and remove it |
 | `Overriding of current TracerProvider is not allowed` | Something installed an OTel provider before `setup()` | Call `telemetry.setup()` before any other OTel initialisation; one process sets the provider once |
 | The console log has no `"name": "nv` line | Telemetry is not enabled, or Lens is not installed where training runs, so the shim is a no-op | Check `<ENV_PREFIX>_ENABLED=1` reached the process, then the Prerequisites check command |

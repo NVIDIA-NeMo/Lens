@@ -147,7 +147,12 @@ telemetry.setup(
 )
 try:
     with telemetry.startup_span():
-        ...                                   # model, checkpoint load, data loaders
+        with telemetry.model_init_span():
+            ...
+        with telemetry.checkpoint_load_span(source_path=path):
+            ...                               # a root span, not a child of startup
+        with telemetry.dataloader_init_span():
+            ...
     train()
 finally:
     telemetry.shutdown()
@@ -156,6 +161,14 @@ finally:
 - `setup()` runs once per process, on **every** rank, after
   `torch.distributed.init_process_group`. Do not put it under OneLogger's
   `enable_for_current_rank` guard.
+- Do not pass `service_name`. The shim exports the `service.name` it was rendered with,
+  `nv.dl.training` unless Step 2 chose another, and `OTEL_SERVICE_NAME` in the launch
+  environment overrides it. Typing the name at the call site would also fail Step 5's
+  `no-literal-names` check.
+- `checkpoint_load_span` is a root span beside `nv.dl.training.startup`, not a child of
+  it. Leave the load where the trainer has it: the helper opens its span outside whatever
+  is open, so a load between model and data-loader construction needs no reordering and
+  no second `startup_span`.
 - Pass the rank the trainer already computed. Lens does not read `RANK` from the
   environment, on purpose: only the caller knows which number is its global rank. Without
   arguments the shim reads `torch.distributed`, and falls back to rank 0 of 1.
