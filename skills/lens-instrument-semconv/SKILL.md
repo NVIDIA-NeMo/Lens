@@ -59,12 +59,13 @@ Stage 3 exists for that, and a small difference is reported the same as a large 
 |---|---|---|
 | `python3` | ≥ 3.9 (the scripts use the standard library only) | `python3 --version` |
 | The `lens-migrate-onelogger` skill next to this one, for a codebase with no shim yet | has `scripts/render_shim.py` | `ls "${CLAUDE_SKILL_DIR}/../lens-migrate-onelogger/scripts/render_shim.py"` |
-| `nemo-lens` in the training environment, for Step 7 only | has `nemo.lens.semconv.spans` | `python3 -c "import nemo.lens.semconv.spans"` |
+| `nemo-lens[sdk]` in the training environment, for Step 7 only | has `nemo.lens.semconv.spans` and the OpenTelemetry SDK | `python3 -c "import nemo.lens.semconv.spans, opentelemetry.sdk"` |
 | `pyyaml`, only to refresh the registry snapshot | any | `python3 -c "import yaml"` |
 
 Per-user settings: none. The scripts read no environment variable and no credential.
 Without `nemo-lens`, Steps 1–6 and 8 still work; report Step 7 as not run and mark every
-row of the report `static only`.
+row of the report `static only`. Plain `nemo-lens` without the `sdk` extra is not enough
+for Step 7: `telemetry.setup()` raises as soon as `<ENV_PREFIX>_ENABLED=1` is set.
 
 ## Inputs
 
@@ -393,6 +394,7 @@ registered or the scorer learns it. It suggests a registry pull request, not a r
 | `the shim template ships with the lens-migrate-onelogger skill` | That skill is not installed next to this one | Install it (the Prerequisites check command), then repeat |
 | `helper name` … `is already taken by another function in the shim` | A package-specific helper has the name a generated one needs | Rename the package's helper and its call sites, then repeat |
 | `is not a file. To render a new shim there, pass --create` | No shim at `<SHIM_PATH>` | Add `--create --namespace <NAMESPACE> --env-prefix <ENV_PREFIX>` |
+| `OpenTelemetry SDK is required for telemetry export but is not installed.` | `nemo-lens` is installed without its `sdk` extra and telemetry is enabled | Install `nemo-lens[sdk]` where the run happens, then rerun the Prerequisites check command |
 | `no spans in` … `Run with <ENV_PREFIX>_ENABLED=1` | Telemetry was off, Lens is not installed where the run happened, or the process exited without `telemetry.shutdown()` | Check the variable reached the process, then the Prerequisites check command, then the `finally` |
 | `the installed nemo-lens registers other span names than this skill's catalog` | The snapshot is older or newer than the installed Lens | `python3 "${CLAUDE_SKILL_DIR}/scripts/build_catalog.py"`, then repeat the step |
 | `not parsed, so not audited (newer syntax than this interpreter` | `python3` is older than the code | Rerun the same command with the project's own interpreter |

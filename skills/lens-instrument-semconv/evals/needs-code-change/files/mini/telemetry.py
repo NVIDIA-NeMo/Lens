@@ -20,6 +20,9 @@ Without ``nemo-lens`` installed every helper is a no-op, so training runs unchan
 With it, the helpers emit the ``nv.dl.*`` spans of the Lens semantic conventions; every
 span, event and attribute name comes from ``nemo.lens.semconv``, none is typed here.
 
+The process exports ``service.name`` as ``SERVICE_NAME`` below, unless
+``OTEL_SERVICE_NAME`` or ``setup(service_name=...)`` names another.
+
 Telemetry is off until ``MINI_OTEL_ENABLED=1`` (or ``NEMO_LENS_ENABLED=1``).
 ``MINI_OTEL_SPAN_GROUPS`` picks what is emitted:
 
@@ -45,6 +48,7 @@ logger = logging.getLogger(__name__)
 
 NAMESPACE = "mini"
 ENV_PREFIX = "MINI_OTEL"
+SERVICE_NAME = "nv.dl.training"
 
 # Span groups this package emits. Lens defines none; each library registers its own.
 JOB = f"{NAMESPACE}.job"
@@ -163,8 +167,9 @@ def setup(
 
     Call on every rank, after ``torch.distributed.init_process_group`` if it is used.
     Lens does not know about ranks: pass ``rank`` and ``world_size`` when the trainer has
-    them, otherwise they are read from ``torch.distributed``. ``enabled`` and
-    ``service_name`` override the ``MINI_OTEL_*`` environment. ``span_exporter``
+    them, otherwise they are read from ``torch.distributed``. ``enabled`` overrides the
+    ``MINI_OTEL_*`` environment. The exported ``service.name`` is ``service_name``
+    when given, else ``OTEL_SERVICE_NAME``, else ``SERVICE_NAME``. ``span_exporter``
     replaces the configured exporter, for tests.
     """
     global _HANDLE
@@ -180,6 +185,9 @@ def setup(
         config.enabled = bool(enabled)
     if service_name:
         config.service_name = service_name
+    elif not os.environ.get("OTEL_SERVICE_NAME", "").strip():
+        # Lens's own default says nothing about what the process is.
+        config.service_name = SERVICE_NAME
 
     attrs: dict[str, Any] = {}
     if config.enabled:
@@ -290,6 +298,18 @@ def end(helper: Any, error: BaseException | None = None) -> None:
 
 
 @contextmanager
+def _as_root() -> Iterator[None]:
+    """Run the block with no current span, so that a span opened in it is a root."""
+    from opentelemetry import context as otel_context
+
+    token = otel_context.attach(otel_context.Context())
+    try:
+        yield
+    finally:
+        otel_context.detach(token)
+
+
+@contextmanager
 def startup_span() -> Iterator[Any]:
     """Everything between ``setup()`` and the first loop pass."""
     if not is_enabled(JOB):
@@ -325,7 +345,11 @@ def checkpoint_load_span(
     source_iteration: int | None = None,
     resume_iteration: int | None = None,
 ) -> Iterator[Any]:
-    """Loading a checkpoint at startup. Pass only values the load code already has."""
+    """Loading a checkpoint at startup. Pass only values the load code already has.
+
+    A root span of its own, not a child of startup: it stays a root when the load runs
+    while ``startup_span`` is open.
+    """
     if not is_enabled(CKPT):
         yield None
         return
@@ -336,7 +360,7 @@ def checkpoint_load_span(
         attrs[_attr.NV_DL_TRAINING_CHECKPOINT_SOURCE_ITERATION] = int(source_iteration)
     if resume_iteration is not None:
         attrs[_attr.NV_DL_TRAINING_RESUME_ITERATION] = int(resume_iteration)
-    with _managed_span(CKPT, _span.NV_DL_TRAINING_CHECKPOINT_LOAD, **attrs) as span:
+    with _as_root(), _managed_span(CKPT, _span.NV_DL_TRAINING_CHECKPOINT_LOAD, **attrs) as span:
         yield span
 
 

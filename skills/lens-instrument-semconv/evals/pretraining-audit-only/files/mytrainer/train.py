@@ -135,7 +135,7 @@ def train(args):
             model = SimpleModel()
             one_logger_callbacks.on_model_init_end()
 
-        # 4. Load checkpoint if needed
+        # 4. Load checkpoint if needed (a root span, not a child of the startup span)
         pretrained = args.ckpt_dir / "pretrained.ckpt"
         if pretrained.exists():
             with telemetry.checkpoint_load_span(source_path=pretrained):
