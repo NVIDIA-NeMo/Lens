@@ -277,6 +277,98 @@ def test_check_catches_a_literal_name_a_second_importer_and_a_dropped_call(
     assert check_migration.main([str(tree), "--shim", str(tree / "telemetry.py")]) == 1
 
 
+def _two_file_trainer(root: Path) -> None:
+    """A trainer whose loop receives the OneLogger object and never names OneLogger."""
+    root.mkdir()
+    (root / "main.py").write_text(
+        "from one_logger_utils.core import OneLoggerUtils\n"
+        "from loop import run\n"
+        "def main():\n"
+        "    cb = OneLoggerUtils({})\n"
+        "    cb.on_app_start()\n"
+        "    run(cb)\n"
+        "    cb.on_app_end()\n"
+    )
+    (root / "loop.py").write_text(
+        "def run(callbacks):\n"
+        "    for step in range(3):\n"
+        "        callbacks.on_train_batch_start()\n"
+        "        callbacks.on_train_batch_end()\n"
+    )
+    (root / "module.py").write_text(
+        "class Module:\n    def hook(self):\n        super().on_train_batch_start()\n"
+    )
+
+
+def test_inventory_names_a_file_whose_callbacks_it_did_not_scan(find_calls, tmp_path):
+    _two_file_trainer(tmp_path / "pkg")
+    inventory = find_calls.scan(tmp_path / "pkg", find_calls.load_map())
+    assert [row["timer"] for row in inventory["rows"]] == ["app_run"]
+    # The loop is reported; the Lightning-style super() call is not.
+    assert inventory["unscanned"] == [
+        {
+            "file": "loop.py",
+            "calls": 2,
+            "callbacks": ["on_train_batch_end", "on_train_batch_start"],
+            "first_line": 3,
+        }
+    ]
+    text = find_calls.render(inventory)
+    assert "UNSCANNED FILES\nloop.py:3  2 call(s) to" in text
+    assert text.endswith("unscanned files: 1")
+
+    everything = find_calls.scan(tmp_path / "pkg", find_calls.load_map(), all_receivers=True)
+    assert everything["unscanned"] == []
+    assert "train_iterations" in {row["timer"] for row in everything["rows"]}
+    assert "UNSCANNED FILES" not in find_calls.render(everything)
+
+
+def test_check_fails_while_a_file_with_callback_calls_is_unchecked(
+    check_migration, render_shim, tmp_path
+):
+    before, after = tmp_path / "before", tmp_path / "after"
+    _two_file_trainer(before)
+    shutil.copytree(before, after)
+    shim = after / "telemetry.py"
+    shim.write_text(render_shim.render("pkg", "PKG_OTEL"))
+    # Only main.py is migrated; the loop is untouched.
+    (after / "main.py").write_text(
+        "from one_logger_utils.core import OneLoggerUtils\n"
+        "from loop import run\n"
+        "import telemetry\n"
+        "def main():\n"
+        "    cb = OneLoggerUtils({})\n"
+        "    cb.on_app_start()\n"
+        "    telemetry.setup()\n"
+        "    try:\n"
+        "        run(cb)\n"
+        "        cb.on_app_end()\n"
+        "    finally:\n"
+        "        telemetry.shutdown()\n"
+    )
+
+    def hooks(**kwargs):
+        results = check_migration.check(after, shim, before, **kwargs)
+        return next(r for r in results if r["name"] == "hooks")
+
+    default = hooks()
+    assert not default["ok"]
+    assert len(default["details"]) == 1
+    assert default["details"][0].startswith("loop.py:3: 2 call(s) to on_train_batch_end")
+    assert "--not-onelogger loop.py" in default["details"][0]
+
+    # Told the object is OneLogger's, the check reads the loop and finds it unmigrated.
+    everything = hooks(all_receivers=True)
+    assert not everything["ok"]
+    assert any("loop.py:3: on_train_batch_start is not inside" in d for d in everything["details"])
+
+    # Told the calls are not OneLogger's, the file is left out and the rest passes.
+    assert hooks(not_onelogger=["loop.py"])["ok"]
+    argv = [str(after), "--shim", str(shim), "--baseline", str(before)]
+    assert check_migration.main(argv) == 1
+    assert check_migration.main([*argv, "--not-onelogger", "loop.py"]) == 0
+
+
 # -- the shim -----------------------------------------------------------------------
 
 

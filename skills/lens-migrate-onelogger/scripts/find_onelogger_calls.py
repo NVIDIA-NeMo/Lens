@@ -32,7 +32,9 @@ mapped callbacks.
 
 By default a file is scanned only if its text mentions ``one_logger`` or ``onelogger``,
 so that a Lightning ``super().on_train_batch_start()`` is not mistaken for a OneLogger
-call. ``--all-receivers`` drops that filter.
+call. ``--all-receivers`` drops that filter. A file the filter left out that still calls
+a mapped callback on an object (a loop that receives the OneLogger object as a
+parameter) is listed under ``UNSCANNED FILES``: its timers are not in the table.
 
 Exit status: 0 when the scan ran (even with nothing found), 2 on a bad path.
 Standard library only; Python 3.9 or newer.
@@ -58,6 +60,9 @@ SKIP_DIRS = {
     "site-packages",
     ".tox",
 }
+# Receivers that are the enclosing class, not a OneLogger object: a Lightning hook
+# calling ``super().on_train_batch_start()``, or a wrapper class's own methods.
+OWN_RECEIVERS = frozenset({"self", "super()", "cls"})
 FRAMEWORK_IMPORTS = {
     "pytorch_lightning": "lightning",
     "lightning": "lightning",
@@ -100,6 +105,24 @@ def _receiver(func: ast.AST) -> str | None:
         return ast.unparse(func.value)
     except Exception:  # pragma: no cover - unparse fails only on malformed trees
         return None
+
+
+def unscanned_callbacks(sites: list[dict]) -> list[dict]:
+    """The call sites of a file the ``one_logger`` filter left out that look like OneLogger.
+
+    A mapped callback called on an object other than the enclosing class is most often
+    the OneLogger object under another name, passed in from the module that built it.
+    """
+    return [s for s in sites if s["receiver"] and s["receiver"] not in OWN_RECEIVERS]
+
+
+def unscanned_entry(rel: str, sites: list[dict]) -> dict:
+    return {
+        "file": rel,
+        "calls": len(sites),
+        "callbacks": sorted({s["callback"] for s in sites}),
+        "first_line": min(s["line"] for s in sites),
+    }
 
 
 def _unmapped_timer(call: dict, receivers: set[str]) -> tuple[str, str] | None:
@@ -212,6 +235,7 @@ def scan(target: Path, span_map: dict, all_receivers: bool = False) -> dict:
     otel_importers: list[str] = []
     frameworks: set[str] = set()
     unparsed: list[str] = []
+    unscanned: list[dict] = []
     files = python_files(target)
 
     for path in files:
@@ -235,6 +259,9 @@ def scan(target: Path, span_map: dict, all_receivers: bool = False) -> dict:
                 frameworks.add(FRAMEWORK_IMPORTS[top])
         lowered = source.lower()
         if not all_receivers and "one_logger" not in lowered and "onelogger" not in lowered:
+            left_out = unscanned_callbacks(visitor.sites)
+            if left_out:
+                unscanned.append(unscanned_entry(rel, left_out))
             continue
         for site in visitor.sites:
             sites.append({**site, "file": rel})
@@ -310,7 +337,7 @@ def scan(target: Path, span_map: dict, all_receivers: bool = False) -> dict:
     # Timers the map does not know: same receiver as a mapped callback, another name.
     # ``self`` and ``super()`` are left out so a Lightning hook or a wrapper class's own
     # methods are not read as OneLogger timers.
-    receivers = {s["receiver"] for s in sites if s["receiver"]} - {"self", "super()", "cls"}
+    receivers = {s["receiver"] for s in sites if s["receiver"]} - OWN_RECEIVERS
     unmapped: dict[str, dict] = {}
     for call in other_calls:
         found = _unmapped_timer(call, receivers)
@@ -340,6 +367,7 @@ def scan(target: Path, span_map: dict, all_receivers: bool = False) -> dict:
         "unpaired": unpaired,
         "unmapped": [unmapped[name] for name in sorted(unmapped)],
         "unparsed": unparsed,
+        "unscanned": unscanned,
         "match_counts": counts,
     }
 
@@ -400,6 +428,17 @@ def render(inventory: dict) -> str:
         lines.append("none")
     if inventory["unparsed"]:
         lines += ["", "UNPARSED", *inventory["unparsed"]]
+    if inventory["unscanned"]:
+        lines += ["", "UNSCANNED FILES"]
+        for entry in inventory["unscanned"]:
+            lines.append(
+                f"{entry['file']}:{entry['first_line']}  {entry['calls']} call(s) to "
+                f"{', '.join(entry['callbacks'])}"
+            )
+        lines.append(
+            "These files never mention one_logger, so their calls are not in the table "
+            "above. If the object is OneLogger's, rerun with --all-receivers."
+        )
 
     counts = inventory["match_counts"]
     found = sum(counts.values())
@@ -408,7 +447,8 @@ def render(inventory: dict) -> str:
         f"--- timers found: {found} ({counts['exact']} exact, {counts['partial']} partial, "
         f"{counts['gap']} gap, {counts['derived']} derived); unpaired: {len(inventory['unpaired'])}; "
         f"unmapped: {len(inventory['unmapped'])}; "
-        f"nemo.lens importers: {len(inventory['lens_importers'])}",
+        f"nemo.lens importers: {len(inventory['lens_importers'])}"
+        + (f"; unscanned files: {len(inventory['unscanned'])}" if inventory["unscanned"] else ""),
     ]
     return "\n".join(lines)
 

@@ -18,6 +18,7 @@
 
 Usage:
     python3 check_migration.py <TARGET_PATH> --shim <SHIM_PATH> [--baseline <BASELINE_PATH>]
+        [--all-receivers] [--not-onelogger <FILE>]...
 
 Read-only. Four checks, each printed as PASS or FAIL with the offending ``file:line``:
 
@@ -30,6 +31,12 @@ Read-only. Four checks, each printed as PASS or FAIL with the offending ``file:l
   ``begin(<helper>, ...)`` in the same function for a pair split across functions.
 - ``onelogger-kept``      with ``--baseline`` (a copy of the tree from before the change),
   every OneLogger callback is still called the same number of times.
+
+A file counts as OneLogger code only if its text mentions ``one_logger`` or ``onelogger``,
+as in ``find_onelogger_calls.py``. A file that does not, and still calls a mapped callback
+on an object, fails ``hooks``: nothing in it was checked. Pass ``--all-receivers`` when
+that object is OneLogger's (use it for the inventory too), or ``--not-onelogger <FILE>``
+(a path relative to ``<TARGET_PATH>``, repeatable) when the calls belong to something else.
 
 Exit status: 0 all checks pass, 1 a check failed, 2 bad arguments.
 Standard library only; Python 3.9 or newer.
@@ -46,7 +53,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from find_onelogger_calls import effective_timers, load_map, python_files  # noqa: E402
+from find_onelogger_calls import (  # noqa: E402
+    _receiver,
+    effective_timers,
+    load_map,
+    python_files,
+    unscanned_callbacks,
+    unscanned_entry,
+)
 
 NV_NAME = re.compile(r"^nv\.[a-z0-9_]+(\.[a-z0-9_]+)+$")
 
@@ -134,10 +148,12 @@ def _load(target: Path) -> tuple[list[_Module], list[str]]:
     return modules, unparsed
 
 
-def _onelogger_calls(modules: list[_Module], callbacks: set[str]) -> list[tuple[_Module, ast.Call]]:
+def _onelogger_calls(
+    modules: list[_Module], callbacks: set[str], all_receivers: bool = False
+) -> list[tuple[_Module, ast.Call]]:
     found = []
     for module in modules:
-        if not module.mentions_onelogger():
+        if not all_receivers and not module.mentions_onelogger():
             continue
         for call in module.calls():
             if _call_name(call) in callbacks:
@@ -145,7 +161,30 @@ def _onelogger_calls(modules: list[_Module], callbacks: set[str]) -> list[tuple[
     return found
 
 
-def check(target: Path, shim: Path, baseline: Path | None = None) -> list[dict]:
+def _unscanned(modules: list[_Module], callbacks: set[str], excluded: set[str]) -> list[dict]:
+    """Files the ``one_logger`` filter leaves out that call a mapped callback on an object."""
+    found = []
+    for module in modules:
+        if module.mentions_onelogger() or module.rel in excluded:
+            continue
+        sites = [
+            {"callback": _call_name(call), "line": call.lineno, "receiver": _receiver(call.func)}
+            for call in module.calls()
+            if _call_name(call) in callbacks
+        ]
+        left_out = unscanned_callbacks(sites)
+        if left_out:
+            found.append(unscanned_entry(module.rel, left_out))
+    return found
+
+
+def check(
+    target: Path,
+    shim: Path,
+    baseline: Path | None = None,
+    all_receivers: bool = False,
+    not_onelogger: list[str] | None = None,
+) -> list[dict]:
     """Run every check; return one ``{name, ok, summary, details}`` record per check."""
     span_map = load_map()
     callbacks = set()
@@ -209,7 +248,7 @@ def check(target: Path, shim: Path, baseline: Path | None = None) -> list[dict]:
     )
 
     # hooks
-    sites = _onelogger_calls(others, callbacks)
+    sites = _onelogger_calls(others, callbacks, all_receivers)
     seen = {_call_name(call) for _, call in sites}
     all_called = {
         _call_name(call) for module in others for call in module.calls() if _call_name(call)
@@ -271,6 +310,15 @@ def check(target: Path, shim: Path, baseline: Path | None = None) -> list[dict]:
                         f"{where}: {timer['start']} is not inside `with {helper}(...)` "
                         f"and the function has no begin({helper}, ...)"
                     )
+    if not all_receivers:
+        excluded = {str(Path(name)) for name in not_onelogger or []}
+        for entry in _unscanned(others, callbacks, excluded):
+            details.append(
+                f"{entry['file']}:{entry['first_line']}: {entry['calls']} call(s) to "
+                f"{', '.join(entry['callbacks'])} in a file that never mentions one_logger: "
+                "not checked. Pass --all-receivers if the object is OneLogger's, "
+                f"or --not-onelogger {entry['file']} if it is not"
+            )
     results.append(
         {
             "name": "hooks",
@@ -285,7 +333,9 @@ def check(target: Path, shim: Path, baseline: Path | None = None) -> list[dict]:
     if baseline is not None:
         now = Counter(_call_name(call) for _, call in sites)
         base_modules, _ = _load(baseline)
-        before = Counter(_call_name(call) for _, call in _onelogger_calls(base_modules, callbacks))
+        before = Counter(
+            _call_name(call) for _, call in _onelogger_calls(base_modules, callbacks, all_receivers)
+        )
         details = [
             f"{name}: {before[name]} call(s) in the baseline, {now[name]} now"
             for name in sorted(set(before) | set(now))
@@ -319,12 +369,24 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("target", type=Path, help="file or directory that was migrated")
     parser.add_argument("--shim", type=Path, required=True, help="path of the telemetry shim")
     parser.add_argument("--baseline", type=Path, help="copy of the tree from before the change")
+    parser.add_argument(
+        "--all-receivers",
+        action="store_true",
+        help="also check files that never mention one_logger / onelogger",
+    )
+    parser.add_argument(
+        "--not-onelogger",
+        action="append",
+        default=[],
+        metavar="FILE",
+        help="a file, relative to the target, whose callback calls are not OneLogger's",
+    )
     args = parser.parse_args(argv)
     for path in (args.target, args.baseline):
         if path is not None and not path.exists():
             print(f"error: {path} does not exist", file=sys.stderr)
             return 2
-    results = check(args.target, args.shim, args.baseline)
+    results = check(args.target, args.shim, args.baseline, args.all_receivers, args.not_onelogger)
     print(render(args.target, args.shim, results))
     return 0 if all(r["ok"] for r in results) else 1
 

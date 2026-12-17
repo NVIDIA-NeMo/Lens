@@ -91,6 +91,7 @@ Decide from its output:
 | `frameworks:` includes `lightning` or `transformers`, and the rows are `split` across callback methods | Read "Framework callbacks" in `references/hook-patterns.md`, tell the user which pairs are affected, and ask before going on. |
 | `UNPAIRED` lists a site | Read that site. The other half is often in a signal handler or a base class. Report it; do not guess a span boundary, because a span closed in the wrong place records a duration that looks valid and is not. |
 | `variant: cosmos` | Read "Cosmos variant" in `references/mapping-notes.md` before Step 2. |
+| `UNSCANNED FILES` lists a file | That file calls OneLogger-style callbacks and never mentions `one_logger`, so none of its timers are in the table. Read it. If the object is the OneLogger one (a loop that receives it as a parameter), rerun Step 1 with `--all-receivers` and pass `--all-receivers` in Step 5 too. If the calls belong to something else (a framework's own callback list), say so in the report and pass `--not-onelogger <FILE>` in Step 5. Do not go on with the file undecided: a migration that skips the training loop still passes every other check. |
 | `UNMAPPED TIMERS` lists a timer | The codebase times something the map does not know. Carry each one into Step 2 and decide it with "Timers without a registered span"; do not drop it silently, because the user loses that interval without being told. |
 | None of the above | Continue with Step 2. |
 
@@ -209,6 +210,9 @@ PASS  hooks               10 OneLogger call site(s) have their Lens helper
 PASS  onelogger-kept      23 OneLogger call(s), 23 in the baseline
 --- 0 failure(s): PASS
 ```
+
+Add `--all-receivers`, or `--not-onelogger <FILE>` for each file, exactly as decided for
+`UNSCANNED FILES` in Step 1.
 
 Success means the last line ends in `PASS` and the two numbers on the `onelogger-kept`
 line are equal. Fix every `FAIL` line and run it again. Then answer
@@ -349,6 +353,7 @@ read it. It suggests no `nv.dl.*` name and edits nothing until the user answers.
 | `refusing to overwrite existing <SHIM_PATH> (pass --force)` | A file is already at `<SHIM_PATH>` | Read it. If it is an earlier shim, keep it and skip the render. If it is unrelated code, use `<TARGET_PATH>/lens_telemetry.py`. |
 | `is not inside` … `and the function has no begin(` | A OneLogger start callback has no helper around it | Add the `with` from Step 4, or `begin`/`end` when the pair is `split` |
 | `no shutdown() in a finally block` | `shutdown()` is missing or not on every exit path | Wrap the training body in `try/finally` |
+| `in a file that never mentions one_logger: not checked` | A file calls OneLogger-style callbacks on an object and the check left it out | Decide it as in Step 1's `UNSCANNED FILES` row: `--all-receivers` when the object is OneLogger's, `--not-onelogger <FILE>` when it is not |
 | `literal "nv.dl.` | A span or attribute name was typed in training code | Replace it with a shim helper; a name the shim lacks goes in a helper below its marker |
 | `call(s) in the baseline,` … `now` | A OneLogger call was removed or duplicated | Restore the line from `<BASELINE_PATH>` |
 | `nemo-lens is installed but lacks nemo.lens.semconv.spans; telemetry is disabled.` | Lens predates the span registry | Install a Lens revision that has `nemo/lens/semconv/spans.py` |
