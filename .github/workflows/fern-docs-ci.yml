@@ -76,6 +76,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
 
       ## --- OPTION: filename convention check (warning) ---
       # - name: Warn on non-lowercase or underscore markdown filenames
@@ -104,7 +106,7 @@ jobs:
           node-version: '20'
 
       - name: Install Fern CLI
-        run: npm install -g fern-api@$(jq -r .version docs/fern/fern.config.json)
+        run: npm ci --prefix .github/fern-cli --no-audit --no-fund
 
       - name: Check MDX safety
         run: |
@@ -117,7 +119,7 @@ jobs:
 
       - name: Fern check
         working-directory: ./docs/fern
-        run: fern check
+        run: '"$GITHUB_WORKSPACE/.github/fern-cli/node_modules/.bin/fern" check'
 
       - name: Check links
         uses: lycheeverse/lychee-action@8646ba30535128ac92d33dfc9133794bfdd9b411 # v2.8.0

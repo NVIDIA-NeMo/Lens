@@ -1,0 +1,7 @@
+{
+  "name": "nemo-lens-fern-cli",
+  "private": true,
+  "dependencies": {
+    "fern-api": "5.50.4"
+  }
+}
