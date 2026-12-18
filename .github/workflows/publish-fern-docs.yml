@@ -26,6 +26,7 @@ on:
       - main
     paths:
       - 'docs/**'
+      - '.github/fern-cli/**'
       - '.github/workflows/publish-fern-docs.yml'
   workflow_dispatch: {}
 

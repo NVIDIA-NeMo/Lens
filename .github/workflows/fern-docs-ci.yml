@@ -21,6 +21,7 @@ on:
   pull_request:
     paths:
       - 'docs/**'
+      - '.github/fern-cli/**'
       - '.github/workflows/fern-docs-ci.yml'
   workflow_dispatch: {}
   ## --- OPTION: NVIDIA copy-PR-bot trigger ---
