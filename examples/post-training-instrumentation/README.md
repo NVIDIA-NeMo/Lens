@@ -33,6 +33,12 @@ TOYRL_OTEL_ENABLED=1 TOYRL_OTEL_EXPORTER=console TOYRL_OTEL_SPAN_GROUPS=profilin
 python3 skills/lens-instrument-semconv/scripts/validate_spans.py --profile rl-grpo --log lens_console.log --namespace toyrl
 ```
 
+To run it under Slurm and export to a collector, `train_toy_rl.sbatch` wraps
+`after/train.py` in the launch layer of
+[`../pytorch-training/train_pytorch.sbatch`](../pytorch-training/train_pytorch.sbatch): it
+emits the `nv.dl.launch` trace, then trains to step 10 and resumes to step 20. Edit the
+lines marked `[EDIT]` first.
+
 ## The report the skill produced
 
 ### Semconv instrumentation: examples/post-training-instrumentation/before
