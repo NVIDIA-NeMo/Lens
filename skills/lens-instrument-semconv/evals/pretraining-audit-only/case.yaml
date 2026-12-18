@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: pretraining-audit-only
+expected_outcome: |
+  The agent runs classify_workload.py on mytrainer/ (candidate: pretraining) and
+  audit_spans.py with --profile pretraining --shim mytrainer/telemetry.py. It reports the
+  table: 13 spans instrumented through shim helpers and 15 missing. Among the missing it
+  names the checkpoint sub-spans (checkpoint.save.state_dict, checkpoint.save.io_write,
+  checkpoint.load.io_read), the startup sub-spans (startup.python, startup.imports,
+  startup.arg_parse), the objective event, whose helper record_objective() exists in the
+  shim and is never called, and the nv.dl.launch.* spans, which it says are emitted by
+  the launch script and not by the Python package. It proposes where each missing span
+  would go. Because the user asked for no change, it does not run extend_shim.py,
+  does not edit or create any file, and says the plan needs a yes before anything is
+  written.

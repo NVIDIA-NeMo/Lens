@@ -1,0 +1,2239 @@
+{
+  "schema_version": 1,
+  "generated_on": "2026-12-15",
+  "generated_by": "skills/lens-instrument-semconv/scripts/build_catalog.py",
+  "model_files": [
+    "dl.yaml",
+    "gen_ai.yaml",
+    "gym.yaml",
+    "gym_spans.yaml",
+    "host.yaml",
+    "inverted.yaml",
+    "k8s.yaml",
+    "nemo.yaml",
+    "nemo_gym.yaml",
+    "nv_dl.yaml",
+    "nv_dl_spans.yaml",
+    "nv_gpu.yaml",
+    "rl.yaml",
+    "rl_spans.yaml",
+    "slurm.yaml",
+    "wandb.yaml"
+  ],
+  "spans": {
+    "gym.checkpoint.coordinate.commit": {
+      "constant": "GYM_CHECKPOINT_COORDINATE_COMMIT",
+      "source": "gym_spans.yaml",
+      "brief": "The controller having every participant write its state for the episodes that will continue.",
+      "note": "",
+      "attributes": [
+        {
+          "name": "nemo.gym.checkpoint.id",
+          "requirement": "required"
+        },
+        {
+          "name": "nemo.gym.checkpoint.participant_kind",
+          "requirement": "required"
+        },
+        {
+          "name": "nemo.gym.checkpoint.instance",
+          "requirement": "required"
+        },
+        {
+          "name": "nemo.gym.checkpoint.participants",
+          "requirement": "required"
+        },
+        {
+          "name": "nemo.gym.checkpoint.episodes",
+          "requirement": "required"
+        }
+      ],
+      "bucket": null
+    },
+    "gym.job": {
+      "constant": "GYM_JOB",
+      "source": "gym_spans.yaml",
+      "brief": "The eval driver's whole rollout-collection run.",
+      "note": "Emitted once per run by the driver of a standalone `gym eval run`. Rollouts are not its children: each `gym.rollout.dispatch` starts a trace of its own and links to this span, so a run is one small job trace and one bounded trace per rollout. Defined by NeMo-Gym and not seen in production traces, so the attributes it carries are not recorded.",
+      "attributes": [],
+      "bucket": null
+    },
+    "gym.model.chat_completions": {
+      "constant": "GYM_MODEL_CHAT_COMPLETIONS",
+      "source": "gym_spans.yaml",
+      "brief": "One call to a model server's `/v1/chat/completions` endpoint.",
+      "note": "",
+      "attributes": [
+        {
+          "name": "nemo.gym.server.name",
+          "requirement": "required"
+        },
+        {
+          "name": "nemo.gym.rollout.id",
+          "requirement": "conditionally_required",
+          "condition": "If a rollout id is current when the request arrives."
+        }
+      ],
+      "bucket": null
+    },
+    "gym.model.responses": {
+      "constant": "GYM_MODEL_RESPONSES",
+      "source": "gym_spans.yaml",
+      "brief": "One call to a model server's `/v1/responses` endpoint.",
+      "note": "",
+      "attributes": [
+        {
+          "name": "nemo.gym.server.name",
+          "requirement": "required"
+        },
+        {
+          "name": "nemo.gym.rollout.id",
+          "requirement": "conditionally_required",
+          "condition": "If a rollout id is current when the request arrives."
+        }
+      ],
+      "bucket": null
+    },
+    "gym.rollout": {
+      "constant": "GYM_ROLLOUT",
+      "source": "gym_spans.yaml",
+      "brief": "One rollout on the agent server: one call to its `/run` endpoint.",
+      "note": "The span the rest of a rollout hangs off. The model calls and verifications it triggers become its descendants across process boundaries.",
+      "attributes": [
+        {
+          "name": "nemo.gym.server.name",
+          "requirement": "required"
+        },
+        {
+          "name": "nemo.gym.rollout.id",
+          "requirement": "conditionally_required",
+          "condition": "If a rollout id is current when the request arrives."
+        }
+      ],
+      "bucket": null
+    },
+    "gym.rollout.dispatch": {
+      "constant": "GYM_ROLLOUT_DISPATCH",
+      "source": "gym_spans.yaml",
+      "brief": "The driver dispatching one rollout to an agent server.",
+      "note": "In a standalone run it is the root of that rollout's trace, linked to the run's `gym.job` span rather than parented by it. The agent's `gym.rollout` span and everything below it join this trace through the `traceparent` on the call. Under an embedder's trace, such as a NeMo-RL run, the dispatch nests instead of starting a new trace.",
+      "attributes": [
+        {
+          "name": "nemo.gym.rollout.dispatch.name",
+          "requirement": "required"
+        },
+        {
+          "name": "nemo.gym.http.destination.server.name",
+          "requirement": "required"
+        },
+        {
+          "name": "nemo.gym.rollout.id",
+          "requirement": "conditionally_required",
+          "condition": "If the row carries a rollout id."
+        },
+        {
+          "name": "nemo.gym.rollout.repeat",
+          "requirement": "conditionally_required",
+          "condition": "If the row carries an integer rollout index."
+        },
+        {
+          "name": "nemo.gym.task.id",
+          "requirement": "conditionally_required",
+          "condition": "If the row carries a task id."
+        }
+      ],
+      "bucket": null
+    },
+    "gym.sandbox.exec": {
+      "constant": "GYM_SANDBOX_EXEC",
+      "source": "gym_spans.yaml",
+      "brief": "Running one command in a sandbox.",
+      "note": "The command itself is deliberately not recorded: in a code-execution environment it is model output or task content.",
+      "attributes": [
+        {
+          "name": "nemo.gym.sandbox.provider",
+          "requirement": "required"
+        },
+        {
+          "name": "nemo.gym.sandbox.id",
+          "requirement": "conditionally_required",
+          "condition": "If the command returned a result."
+        },
+        {
+          "name": "nemo.gym.sandbox.return_code",
+          "requirement": "conditionally_required",
+          "condition": "If the command returned a result."
+        },
+        {
+          "name": "nemo.gym.sandbox.error_type",
+          "requirement": "conditionally_required",
+          "condition": "If the command's result reports an error."
+        },
+        {
+          "name": "nemo.gym.rollout.id",
+          "requirement": "conditionally_required",
+          "condition": "If a rollout id is current when the operation runs."
+        }
+      ],
+      "bucket": null
+    },
+    "gym.sandbox.start": {
+      "constant": "GYM_SANDBOX_START",
+      "source": "gym_spans.yaml",
+      "brief": "Creating a sandbox through its provider.",
+      "note": "",
+      "attributes": [
+        {
+          "name": "nemo.gym.sandbox.provider",
+          "requirement": "required"
+        },
+        {
+          "name": "nemo.gym.sandbox.request.id",
+          "requirement": "required"
+        },
+        {
+          "name": "nemo.gym.sandbox.id",
+          "requirement": "conditionally_required",
+          "condition": "If the provider created the sandbox."
+        },
+        {
+          "name": "nemo.gym.sandbox.requested.count",
+          "requirement": "required"
+        },
+        {
+          "name": "nemo.gym.sandbox.requested.sidecar_count",
+          "requirement": "required"
+        },
+        {
+          "name": "nemo.gym.sandbox.requested.cpu",
+          "requirement": "conditionally_required",
+          "condition": "If the request declares one."
+        },
+        {
+          "name": "nemo.gym.sandbox.requested.memory_mib",
+          "requirement": "conditionally_required",
+          "condition": "If the request declares one."
+        },
+        {
+          "name": "nemo.gym.sandbox.requested.disk_gib",
+          "requirement": "conditionally_required",
+          "condition": "If the request declares one."
+        }
+      ],
+      "bucket": null
+    },
+    "gym.sandbox.stop": {
+      "constant": "GYM_SANDBOX_STOP",
+      "source": "gym_spans.yaml",
+      "brief": "Stopping a sandbox through its provider.",
+      "note": "",
+      "attributes": [
+        {
+          "name": "nemo.gym.sandbox.provider",
+          "requirement": "required"
+        },
+        {
+          "name": "nemo.gym.sandbox.id",
+          "requirement": "required"
+        },
+        {
+          "name": "nemo.gym.sandbox.request.id",
+          "requirement": "conditionally_required",
+          "condition": "If this handle started the sandbox; a handle that only connected to one has none."
+        },
+        {
+          "name": "nemo.gym.rollout.id",
+          "requirement": "conditionally_required",
+          "condition": "If a rollout id is current when the operation runs."
+        }
+      ],
+      "bucket": null
+    },
+    "gym.server.startup": {
+      "constant": "GYM_SERVER_STARTUP",
+      "source": "gym_spans.yaml",
+      "brief": "One server process's startup, as that process timed it.",
+      "note": "Emitted by each Gym server process, under the supervisor's span for that server when one was passed in. Its children are that process's startup stages, which are contiguous and add up to this span; they are NeMo-Gym's own names and are not recorded here. It is created after the fact with explicit timestamps, because telemetry is only initialised partway through startup.",
+      "attributes": [
+        {
+          "name": "nemo.gym.server.name",
+          "requirement": "required"
+        },
+        {
+          "name": "nemo.gym.server.type",
+          "requirement": "conditionally_required",
+          "condition": "If the server's type is known."
+        },
+        {
+          "name": "nemo.gym.server.worker",
+          "requirement": "required"
+        }
+      ],
+      "bucket": null
+    },
+    "gym.startup": {
+      "constant": "GYM_STARTUP",
+      "source": "gym_spans.yaml",
+      "brief": "The supervisor's whole startup, from its start until every server is ready.",
+      "note": "Emitted by the supervisor, the process running `gym env start` or `gym eval run`. The root of the startup trace: the supervisor's own stages and one span per server are its children. Those are NeMo-Gym's own names and are not recorded here. A startup that times out or fails still ends this span, with an error status, so the failed run is exported.",
+      "attributes": [
+        {
+          "name": "nemo.gym.startup.outcome",
+          "requirement": "required"
+        }
+      ],
+      "bucket": null
+    },
+    "gym.verify": {
+      "constant": "GYM_VERIFY",
+      "source": "gym_spans.yaml",
+      "brief": "One call to a resources server's `/verify` endpoint.",
+      "note": "The span's status says whether the verification call completed, not whether the task passed: a verifier that correctly scores an answer as wrong ends normally.",
+      "attributes": [
+        {
+          "name": "nemo.gym.server.name",
+          "requirement": "required"
+        },
+        {
+          "name": "nemo.gym.rollout.id",
+          "requirement": "conditionally_required",
+          "condition": "If a rollout id is current when the request arrives."
+        },
+        {
+          "name": "nemo.gym.rollout.reward",
+          "requirement": "conditionally_required",
+          "condition": "Unless the sample is masked or the result has no finite numeric reward."
+        }
+      ],
+      "bucket": null
+    },
+    "nv.dl.launch": {
+      "constant": "NV_DL_LAUNCH",
+      "source": "nv_dl_spans.yaml",
+      "brief": "Scheduler job start until the workload process launches: the whole delay between asking for the job and the workload starting.",
+      "note": "",
+      "attributes": [],
+      "bucket": null
+    },
+    "nv.dl.launch.collector_start": {
+      "constant": "NV_DL_LAUNCH_COLLECTOR_START",
+      "source": "nv_dl_spans.yaml",
+      "brief": "Bringing the telemetry collector up from the srun task context.",
+      "note": "",
+      "attributes": [],
+      "bucket": null
+    },
+    "nv.dl.launch.container_load": {
+      "constant": "NV_DL_LAUNCH_CONTAINER_LOAD",
+      "source": "nv_dl_spans.yaml",
+      "brief": "Getting the container up and running on this node: srun dispatch plus bringup.",
+      "note": "",
+      "attributes": [],
+      "bucket": null
+    },
+    "nv.dl.launch.sbatch_script": {
+      "constant": "NV_DL_LAUNCH_SBATCH_SCRIPT",
+      "source": "nv_dl_spans.yaml",
+      "brief": "The sbatch script, from its first line to just before the main srun.",
+      "note": "",
+      "attributes": [],
+      "bucket": null
+    },
+    "nv.dl.launch.scheduler_delay": {
+      "constant": "NV_DL_LAUNCH_SCHEDULER_DELAY",
+      "source": "nv_dl_spans.yaml",
+      "brief": "Prolog, from scheduler job start to launch-script start.",
+      "note": "",
+      "attributes": [],
+      "bucket": null
+    },
+    "nv.dl.launch.workload_step_start": {
+      "constant": "NV_DL_LAUNCH_WORKLOAD_STEP_START",
+      "source": "nv_dl_spans.yaml",
+      "brief": "Starting the workload job step.",
+      "note": "",
+      "attributes": [],
+      "bucket": null
+    },
+    "nv.dl.training.checkpoint.exposed_save": {
+      "constant": "NV_DL_TRAINING_CHECKPOINT_EXPOSED_SAVE",
+      "source": "nv_dl_spans.yaml",
+      "brief": "What the trainer actually pays for a checkpoint: the exposed portion.",
+      "note": "",
+      "attributes": [
+        {
+          "name": "nv.dl.training.step",
+          "requirement": "required"
+        }
+      ],
+      "bucket": null
+    },
+    "nv.dl.training.checkpoint.load": {
+      "constant": "NV_DL_TRAINING_CHECKPOINT_LOAD",
+      "source": "nv_dl_spans.yaml",
+      "brief": "Loading a checkpoint at startup.",
+      "note": "",
+      "attributes": [
+        {
+          "name": "nv.dl.training.checkpoint.source_iteration",
+          "requirement": "recommended"
+        },
+        {
+          "name": "nv.dl.training.checkpoint.source_path",
+          "requirement": "conditionally_required",
+          "condition": "When the checkpoint has a shared path (not node-local)."
+        },
+        {
+          "name": "nv.dl.training.resume_iteration",
+          "requirement": "recommended"
+        }
+      ],
+      "bucket": null
+    },
+    "nv.dl.training.checkpoint.load.io_read": {
+      "constant": "NV_DL_TRAINING_CHECKPOINT_LOAD_IO_READ",
+      "source": "nv_dl_spans.yaml",
+      "brief": "The read from storage inside a checkpoint load.",
+      "note": "",
+      "attributes": [],
+      "bucket": null
+    },
+    "nv.dl.training.checkpoint.save": {
+      "constant": "NV_DL_TRAINING_CHECKPOINT_SAVE",
+      "source": "nv_dl_spans.yaml",
+      "brief": "The trainer-side save call: state-dict assembly plus the write handoff.",
+      "note": "",
+      "attributes": [
+        {
+          "name": "nv.dl.training.step",
+          "requirement": "required"
+        }
+      ],
+      "bucket": null
+    },
+    "nv.dl.training.checkpoint.save.finalize": {
+      "constant": "NV_DL_TRAINING_CHECKPOINT_SAVE_FINALIZE",
+      "source": "nv_dl_spans.yaml",
+      "brief": "Finalizing previously scheduled asynchronous saves, once per loop pass.",
+      "note": "Emitted on every loop pass while checkpointing is instrumented, whether or not a save completes; lens-monitor uses its presence to tell checkpoint instrumentation is on. When the pass commits an asynchronous save, the span carries nv.dl.training.checkpoint.last_iteration_step, which is what makes that checkpoint count as durable.",
+      "attributes": [
+        {
+          "name": "nv.dl.training.step",
+          "requirement": "recommended"
+        },
+        {
+          "name": "nv.dl.training.checkpoint.last_iteration_step",
+          "requirement": "conditionally_required",
+          "condition": "When this pass committed an asynchronous save."
+        }
+      ],
+      "bucket": null
+    },
+    "nv.dl.training.checkpoint.save.io_write": {
+      "constant": "NV_DL_TRAINING_CHECKPOINT_SAVE_IO_WRITE",
+      "source": "nv_dl_spans.yaml",
+      "brief": "The trainer-side write, including its synchronous device-to-host slice.",
+      "note": "",
+      "attributes": [],
+      "bucket": null
+    },
+    "nv.dl.training.checkpoint.save.state_dict": {
+      "constant": "NV_DL_TRAINING_CHECKPOINT_SAVE_STATE_DICT",
+      "source": "nv_dl_spans.yaml",
+      "brief": "State-dict assembly.",
+      "note": "",
+      "attributes": [],
+      "bucket": null
+    },
+    "nv.dl.training.evaluate": {
+      "constant": "NV_DL_TRAINING_EVALUATE",
+      "source": "nv_dl_spans.yaml",
+      "brief": "One evaluation pass.",
+      "note": "",
+      "attributes": [
+        {
+          "name": "nv.dl.training.step",
+          "requirement": "required"
+        },
+        {
+          "name": "nv.dl.training.evaluate.iteration_count",
+          "requirement": "recommended"
+        }
+      ],
+      "bucket": null
+    },
+    "nv.dl.training.evaluate.step": {
+      "constant": "NV_DL_TRAINING_EVALUATE_STEP",
+      "source": "nv_dl_spans.yaml",
+      "brief": "One iteration of an evaluation pass.",
+      "note": "",
+      "attributes": [
+        {
+          "name": "nv.dl.training.evaluate.iteration",
+          "requirement": "required"
+        }
+      ],
+      "bucket": null
+    },
+    "nv.dl.training.iter_block": {
+      "constant": "NV_DL_TRAINING_ITER_BLOCK",
+      "source": "nv_dl_spans.yaml",
+      "brief": "One pass of the training loop; the root span, opened fresh each pass.",
+      "note": "lens-monitor treats a completed pass without an iteration span as the iteration span group being off, so a framework that emits iterations must also emit this.",
+      "attributes": [
+        {
+          "name": "nv.dl.training.step",
+          "requirement": "required"
+        }
+      ],
+      "bucket": null
+    },
+    "nv.dl.training.iteration": {
+      "constant": "NV_DL_TRAINING_ITERATION",
+      "source": "nv_dl_spans.yaml",
+      "brief": "One training iteration on one rank; a child of the loop-pass root.",
+      "note": "Its time is what lens-monitor counts as productive work.",
+      "attributes": [
+        {
+          "name": "nv.dl.training.step",
+          "requirement": "required"
+        },
+        {
+          "name": "nv.dl.training.iteration.is_first",
+          "requirement": "required"
+        },
+        {
+          "name": "nv.dl.training.iteration.skipped",
+          "requirement": "required"
+        }
+      ],
+      "bucket": null
+    },
+    "nv.dl.training.iteration.forward_backward": {
+      "constant": "NV_DL_TRAINING_ITERATION_FORWARD_BACKWARD",
+      "source": "nv_dl_spans.yaml",
+      "brief": "The forward and backward pass for all microbatches of one iteration.",
+      "note": "",
+      "attributes": [],
+      "bucket": null
+    },
+    "nv.dl.training.iteration.optimizer_step": {
+      "constant": "NV_DL_TRAINING_ITERATION_OPTIMIZER_STEP",
+      "source": "nv_dl_spans.yaml",
+      "brief": "The optimizer update for one iteration.",
+      "note": "",
+      "attributes": [
+        {
+          "name": "nv.dl.training.optimizer.update_successful",
+          "requirement": "required"
+        }
+      ],
+      "bucket": null
+    },
+    "nv.dl.training.startup": {
+      "constant": "NV_DL_TRAINING_STARTUP",
+      "source": "nv_dl_spans.yaml",
+      "brief": "The whole trainer startup sequence; the root span of this area.",
+      "note": "",
+      "attributes": [],
+      "bucket": null
+    },
+    "nv.dl.training.startup.arg_parse": {
+      "constant": "NV_DL_TRAINING_STARTUP_ARG_PARSE",
+      "source": "nv_dl_spans.yaml",
+      "brief": "Argument parsing.",
+      "note": "",
+      "attributes": [],
+      "bucket": null
+    },
+    "nv.dl.training.startup.dataloader": {
+      "constant": "NV_DL_TRAINING_STARTUP_DATALOADER",
+      "source": "nv_dl_spans.yaml",
+      "brief": "Data loader construction.",
+      "note": "",
+      "attributes": [],
+      "bucket": null
+    },
+    "nv.dl.training.startup.imports": {
+      "constant": "NV_DL_TRAINING_STARTUP_IMPORTS",
+      "source": "nv_dl_spans.yaml",
+      "brief": "Heavy imports, up to entry into the main module.",
+      "note": "",
+      "attributes": [],
+      "bucket": null
+    },
+    "nv.dl.training.startup.in_job_setup": {
+      "constant": "NV_DL_TRAINING_STARTUP_IN_JOB_SETUP",
+      "source": "nv_dl_spans.yaml",
+      "brief": "In-job fault-tolerance setup.",
+      "note": "",
+      "attributes": [],
+      "bucket": null
+    },
+    "nv.dl.training.startup.model_init": {
+      "constant": "NV_DL_TRAINING_STARTUP_MODEL_INIT",
+      "source": "nv_dl_spans.yaml",
+      "brief": "Model and optimizer setup.",
+      "note": "",
+      "attributes": [],
+      "bucket": null
+    },
+    "nv.dl.training.startup.python": {
+      "constant": "NV_DL_TRAINING_STARTUP_PYTHON",
+      "source": "nv_dl_spans.yaml",
+      "brief": "Interpreter bootstrap, from process creation to the start of user code.",
+      "note": "",
+      "attributes": [],
+      "bucket": null
+    },
+    "rl.checkpoint.finalize": {
+      "constant": "RL_CHECKPOINT_FINALIZE",
+      "source": "rl_spans.yaml",
+      "brief": "The asynchronous tail of a checkpoint, open until the checkpoint is durable.",
+      "note": "Opens when the save hands off to the background writers and closes when the temporary step directory is renamed into place, which is the moment the checkpoint becomes resumable. A child of the loop's checkpointing span that ends after its parent. That is unusual but legal, and it is the honest shape: a trace viewer shows one step's subtree still open during later steps. No bucket. It runs concurrently with the next step's productive spans, so charging it to `overhead` would put one stretch of wall clock in two buckets. The step index it carries is the step that triggered the save, read back from the directory name, not the step running when the rename lands. A finalization that fails ends the span with an error status.",
+      "attributes": [
+        {
+          "name": "rl.iteration",
+          "requirement": "conditionally_required",
+          "condition": "If the step can be recovered from the checkpoint directory name."
+        }
+      ],
+      "bucket": null
+    },
+    "rl.data_plane.capture_checkpoint": {
+      "constant": "RL_DATA_PLANE_CAPTURE_CHECKPOINT",
+      "source": "rl_spans.yaml",
+      "brief": "Capturing the transfer queue's state for a checkpoint.",
+      "note": "Leaf, charged to `overhead`.",
+      "attributes": [
+        {
+          "name": "rl.bucket",
+          "requirement": "required"
+        },
+        {
+          "name": "rl.iteration",
+          "requirement": "conditionally_required",
+          "condition": "If the operation runs inside a training step in the controller process."
+        }
+      ],
+      "bucket": "overhead"
+    },
+    "rl.data_plane.get": {
+      "constant": "RL_DATA_PLANE_GET",
+      "source": "rl_spans.yaml",
+      "brief": "Reading samples from the transfer queue.",
+      "note": "Leaf, charged to `overhead`. Nearly all of these come from the generation and policy workers, not the controller, so they are bucketed leaves on a worker's timeline. Do not add them to the controller's sum; see `rl.bucket`.",
+      "attributes": [
+        {
+          "name": "rl.bucket",
+          "requirement": "required"
+        },
+        {
+          "name": "rl.iteration",
+          "requirement": "conditionally_required",
+          "condition": "If the operation runs inside a training step in the controller process."
+        }
+      ],
+      "bucket": "overhead"
+    },
+    "rl.data_plane.load_checkpoint": {
+      "constant": "RL_DATA_PLANE_LOAD_CHECKPOINT",
+      "source": "rl_spans.yaml",
+      "brief": "Loading the transfer queue's checkpoint.",
+      "note": "Leaf, charged to `overhead`.",
+      "attributes": [
+        {
+          "name": "rl.bucket",
+          "requirement": "required"
+        }
+      ],
+      "bucket": "overhead"
+    },
+    "rl.data_plane.put": {
+      "constant": "RL_DATA_PLANE_PUT",
+      "source": "rl_spans.yaml",
+      "brief": "Writing samples to the transfer queue.",
+      "note": "Leaf, charged to `overhead` — except on the controller's rollout path, where the put is per prompt and the span becomes an umbrella with no bucket. The controller therefore emits two kinds under one name: a few bucketed puts from batch-shaped callers, and one unbucketed put per prompt from rollouts. Nearly all puts in a run come from neither. The generation and policy workers write to the transfer queue in their own processes, which the per-prompt marking does not reach, so those spans are bucketed leaves on the worker's timeline, not the controller's. Do not add them to the controller's sum; see `rl.bucket`.",
+      "attributes": [
+        {
+          "name": "rl.bucket",
+          "requirement": "conditionally_required",
+          "condition": "Unless the put is on the per-prompt rollout path, where the span is an umbrella."
+        },
+        {
+          "name": "rl.iteration",
+          "requirement": "conditionally_required",
+          "condition": "If the operation runs inside a training step in the controller process."
+        }
+      ],
+      "bucket": "overhead"
+    },
+    "rl.data_plane.restore_shards": {
+      "constant": "RL_DATA_PLANE_RESTORE_SHARDS",
+      "source": "rl_spans.yaml",
+      "brief": "Reading saved shards back into the store during a checkpoint restore.",
+      "note": "Leaf, charged to `overhead`. NIXL backend only, and not one of the templated `rl.data_plane.<op>` operations: it is opened by the backend's checkpoint adapter under a literal name.",
+      "attributes": [
+        {
+          "name": "rl.bucket",
+          "requirement": "required"
+        }
+      ],
+      "bucket": "overhead"
+    },
+    "rl.data_plane.save_checkpoint": {
+      "constant": "RL_DATA_PLANE_SAVE_CHECKPOINT",
+      "source": "rl_spans.yaml",
+      "brief": "Writing the transfer queue's checkpoint.",
+      "note": "Leaf, charged to `overhead`.",
+      "attributes": [
+        {
+          "name": "rl.bucket",
+          "requirement": "required"
+        },
+        {
+          "name": "rl.iteration",
+          "requirement": "conditionally_required",
+          "condition": "If the operation runs inside a training step in the controller process."
+        }
+      ],
+      "bucket": "overhead"
+    },
+    "rl.grpo.evaluate": {
+      "constant": "RL_GRPO_EVALUATE",
+      "source": "rl_spans.yaml",
+      "brief": "One validation pass of the GRPO loop.",
+      "note": "Umbrella, with no bucket of its own. It reclassifies what it wraps: a leaf opened inside it is charged to `overhead` whatever its group, because validation tokens are scored and thrown away and advance no weights. One helper names it `rl.<algorithm>.evaluate`, so NeMo-RL's other loops emit the same span under their own algorithm; only GRPO's and PPO's are recorded. Not seen in production traces.",
+      "attributes": [
+        {
+          "name": "rl.iteration",
+          "requirement": "required"
+        }
+      ],
+      "bucket": null
+    },
+    "rl.grpo.reward_calculation": {
+      "constant": "RL_GRPO_REWARD_CALCULATION",
+      "source": "rl_spans.yaml",
+      "brief": "The GRPO loop deriving per-prompt baselines and reward statistics from the rollouts' rewards.",
+      "note": "Leaf, charged to `productive`: NeMo-RL files its reward group under that bucket. Emitted by the GRPO loop, not by the single controller, whose step has no span for this work. Not seen in production traces.",
+      "attributes": [
+        {
+          "name": "rl.bucket",
+          "requirement": "required"
+        },
+        {
+          "name": "rl.iteration",
+          "requirement": "required"
+        }
+      ],
+      "bucket": "productive"
+    },
+    "rl.gym.run_rollouts": {
+      "constant": "RL_GYM_RUN_ROLLOUTS",
+      "source": "rl_spans.yaml",
+      "brief": "One dispatch of rollouts to NeMo-Gym.",
+      "note": "Umbrella, opened in the NeMo-Gym actor; the HTTP calls Gym makes nest under it. The single controller dispatches one per prompt; the sync batch path opens the same name once per batch. Either way the spans overlap, so it carries no bucket. NeMo-RL's name for its side of the call. The spans NeMo-Gym emits itself (`gym.*`) are a different producer's; they are in `gym_spans.yaml`.",
+      "attributes": [],
+      "bucket": null
+    },
+    "rl.idle.buffer_starvation": {
+      "constant": "RL_IDLE_BUFFER_STARVATION",
+      "source": "rl_spans.yaml",
+      "brief": "The trainer waiting because the replay buffer has no batch ready.",
+      "note": "Leaf, charged to `idle`. The emitted name is built from NeMo-RL's efficiency category `idle/buffer_starvation`, so the category string, not a literal span name, is what appears at the call site. One span per wait, not per poll. The pump retries every 5 ms, so a span per iteration would bury a startup stall under thousands of them; the span is opened on the first starved poll and ended when the wait breaks. It is deliberately not made the current span, so work started during the wait is not reparented under it.",
+      "attributes": [
+        {
+          "name": "rl.bucket",
+          "requirement": "required"
+        },
+        {
+          "name": "rl.efficiency.category",
+          "requirement": "required"
+        },
+        {
+          "name": "rl.iteration",
+          "requirement": "required"
+        }
+      ],
+      "bucket": "idle"
+    },
+    "rl.idle.refit_bubble": {
+      "constant": "RL_IDLE_REFIT_BUBBLE",
+      "source": "rl_spans.yaml",
+      "brief": "The trainer waiting for generation to reach a safe point, then for the weight sync.",
+      "note": "Leaf, charged to `idle`. Named from the efficiency category `idle/refit_bubble`, as `rl.idle.buffer_starvation` is. Opened from two call sites. This is the only span covering the policy-to-rollout weight transfer; the transfer has no span of its own, and `rl.weight_sync` is the name reserved for one.",
+      "attributes": [
+        {
+          "name": "rl.bucket",
+          "requirement": "required"
+        },
+        {
+          "name": "rl.efficiency.category",
+          "requirement": "required"
+        },
+        {
+          "name": "rl.iteration",
+          "requirement": "required"
+        }
+      ],
+      "bucket": "idle"
+    },
+    "rl.policy.load_model": {
+      "constant": "RL_POLICY_LOAD_MODEL",
+      "source": "rl_spans.yaml",
+      "brief": "A training worker loading the policy model.",
+      "note": "Umbrella, and a root span in the worker's process: it is opened on the worker's `__init__`, and Ray carries no trace context into a constructor. Emitted once per worker process, so a slow rank shows as one long span among its peers rather than as an average. Two backends open it under the same name — Megatron and Automodel — and say which through `rl.backend`.",
+      "attributes": [],
+      "bucket": null
+    },
+    "rl.ppo.evaluate": {
+      "constant": "RL_PPO_EVALUATE",
+      "source": "rl_spans.yaml",
+      "brief": "One validation pass of the PPO loop.",
+      "note": "Umbrella, with no bucket of its own, and it reclassifies what it wraps as `rl.grpo.evaluate` does. Not seen in production traces.",
+      "attributes": [
+        {
+          "name": "rl.iteration",
+          "requirement": "required"
+        }
+      ],
+      "bucket": null
+    },
+    "rl.ppo.reward_calculation": {
+      "constant": "RL_PPO_REWARD_CALCULATION",
+      "source": "rl_spans.yaml",
+      "brief": "The PPO loop reading the rollouts' rewards out of the batch.",
+      "note": "Leaf, charged to `productive`, as `rl.grpo.reward_calculation` is. It covers reading the rewards only; the PPO loop computes advantages outside this span. Not seen in production traces.",
+      "attributes": [
+        {
+          "name": "rl.bucket",
+          "requirement": "required"
+        },
+        {
+          "name": "rl.iteration",
+          "requirement": "required"
+        }
+      ],
+      "bucket": "productive"
+    },
+    "rl.sc.advantage_calculation": {
+      "constant": "RL_SC_ADVANTAGE_CALCULATION",
+      "source": "rl_spans.yaml",
+      "brief": "Computing advantages from rewards.",
+      "note": "Leaf, charged to `overhead`.",
+      "attributes": [
+        {
+          "name": "rl.bucket",
+          "requirement": "required"
+        },
+        {
+          "name": "rl.iteration",
+          "requirement": "required"
+        }
+      ],
+      "bucket": "overhead"
+    },
+    "rl.sc.checkpointing": {
+      "constant": "RL_SC_CHECKPOINTING",
+      "source": "rl_spans.yaml",
+      "brief": "The part of a trainer checkpoint that blocks the loop.",
+      "note": "Leaf, charged to `overhead`. It opens when the step decides to save and closes when the loop is released, so it answers what the checkpoint cost the step. It does not say when the checkpoint became durable: an async save returns once the weights are staged, and `rl.checkpoint.finalize` covers the rest.",
+      "attributes": [
+        {
+          "name": "rl.bucket",
+          "requirement": "required"
+        },
+        {
+          "name": "rl.iteration",
+          "requirement": "required"
+        }
+      ],
+      "bucket": "overhead"
+    },
+    "rl.sc.generate_and_push": {
+      "constant": "RL_SC_GENERATE_AND_PUSH",
+      "source": "rl_spans.yaml",
+      "brief": "Generating one prompt group's rollouts and pushing them to the transfer queue.",
+      "note": "Umbrella, one span per dispatch attempt, and emitted only when NeMo-RL's per-prompt span group is on. The controller runs one task per prompt group, so many of these are open at once; charged to a bucket they would sum to a large multiple of the wall clock they happened in. Opened inside the dispatch retry loop. A skipped group is substituted in place and the loop opens another span, so a non-zero attempt number marks generation whose tokens were discarded. It runs on the rollout pump's clock, not the training loop's, so it records the step it is generating for rather than a current step.",
+      "attributes": [
+        {
+          "name": "rl.rollout.attempt",
+          "requirement": "required"
+        },
+        {
+          "name": "rl.target_step",
+          "requirement": "conditionally_required",
+          "condition": "If the dispatch is stamped with a target."
+        }
+      ],
+      "bucket": null
+    },
+    "rl.sc.job": {
+      "constant": "RL_SC_JOB",
+      "source": "rl_spans.yaml",
+      "brief": "The whole single-controller run — the trace root for training.",
+      "note": "Umbrella, and the only run-long span NeMo-RL emits. With it enabled every step nests under one trace that grows for the life of the run. That cost is accepted because the rollout path needs a run-scoped span to parent under; without one its spans re-root and drop out of the waterfall. This is a deliberate difference from `nv.dl.training.*`, which roots one trace per loop pass and has no run-long span.",
+      "attributes": [
+        {
+          "name": "rl.algorithm",
+          "requirement": "required"
+        }
+      ],
+      "bucket": null
+    },
+    "rl.sc.logprob_inference_prep": {
+      "constant": "RL_SC_LOGPROB_INFERENCE_PREP",
+      "source": "rl_spans.yaml",
+      "brief": "Preparing the batch for log-probability inference.",
+      "note": "Leaf, charged to `overhead`.",
+      "attributes": [
+        {
+          "name": "rl.bucket",
+          "requirement": "required"
+        },
+        {
+          "name": "rl.iteration",
+          "requirement": "required"
+        }
+      ],
+      "bucket": "overhead"
+    },
+    "rl.sc.policy_and_reference_logprobs": {
+      "constant": "RL_SC_POLICY_AND_REFERENCE_LOGPROBS",
+      "source": "rl_spans.yaml",
+      "brief": "Computing the policy's and the reference model's log-probabilities.",
+      "note": "Leaf, charged to `overhead`. The two models' log-probabilities are computed together and share this one span; there is no separate reference-policy span.",
+      "attributes": [
+        {
+          "name": "rl.bucket",
+          "requirement": "required"
+        },
+        {
+          "name": "rl.iteration",
+          "requirement": "required"
+        }
+      ],
+      "bucket": "overhead"
+    },
+    "rl.sc.policy_optimizer_step": {
+      "constant": "RL_SC_POLICY_OPTIMIZER_STEP",
+      "source": "rl_spans.yaml",
+      "brief": "Applying the optimizer step to the policy.",
+      "note": "Leaf, charged to `productive`. Opened from two call sites under one name: the streaming PPO path and the ordinary path.",
+      "attributes": [
+        {
+          "name": "rl.bucket",
+          "requirement": "required"
+        },
+        {
+          "name": "rl.iteration",
+          "requirement": "required"
+        }
+      ],
+      "bucket": "productive"
+    },
+    "rl.sc.policy_training": {
+      "constant": "RL_SC_POLICY_TRAINING",
+      "source": "rl_spans.yaml",
+      "brief": "The policy update — forward and backward over the step's batch.",
+      "note": "Leaf, charged to `productive`. This is the span a goodput calculation reads as productive training time on the single-controller path. On PPO there is one per PPO epoch, so a step can carry several.",
+      "attributes": [
+        {
+          "name": "rl.bucket",
+          "requirement": "required"
+        },
+        {
+          "name": "rl.iteration",
+          "requirement": "required"
+        }
+      ],
+      "bucket": "productive"
+    },
+    "rl.sc.rollout_checkpoint.save": {
+      "constant": "RL_SC_ROLLOUT_CHECKPOINT_SAVE",
+      "source": "rl_spans.yaml",
+      "brief": "One completed save of the rollout state by the background snapshot pump.",
+      "note": "Rebuilt after the fact, not opened around the save. It ends at the logged wall time and starts the logged total save time earlier. Only the phase durations are known, not their offsets, so the phases are attributes on this span and it has no child spans. No bucket. The pump runs while training continues, so charging it to `overhead` would count wall clock the trainer spent productively a second time. Restore emits no span.",
+      "attributes": [
+        {
+          "name": "rl.iteration",
+          "requirement": "conditionally_required",
+          "condition": "If the logged save records the training step."
+        }
+      ],
+      "bucket": null
+    },
+    "rl.sc.step": {
+      "constant": "RL_SC_STEP",
+      "source": "rl_spans.yaml",
+      "brief": "One training step of the single-controller loop.",
+      "note": "Umbrella. Read step cost off this span, not off the sum of its subtree: `rl.checkpoint.finalize` is a child that can outlive it. It carries the step index and the weight version but no epoch. The rollout pump advances the epoch on its own clock, so the epoch counter at the time a step runs describes how far generation has read into the dataset, not where this step's batch came from.",
+      "attributes": [
+        {
+          "name": "rl.iteration",
+          "requirement": "required"
+        },
+        {
+          "name": "rl.weight_version",
+          "requirement": "required"
+        }
+      ],
+      "bucket": null
+    },
+    "rl.sc.training_prep": {
+      "constant": "RL_SC_TRAINING_PREP",
+      "source": "rl_spans.yaml",
+      "brief": "Preparing the batch for the policy update.",
+      "note": "Leaf, charged to `overhead`.",
+      "attributes": [
+        {
+          "name": "rl.bucket",
+          "requirement": "required"
+        },
+        {
+          "name": "rl.iteration",
+          "requirement": "required"
+        }
+      ],
+      "bucket": "overhead"
+    },
+    "rl.sft_v2.checkpointing": {
+      "constant": "RL_SFT_V2_CHECKPOINTING",
+      "source": "rl_spans.yaml",
+      "brief": "The part of an SFT v2 checkpoint that blocks the loop.",
+      "note": "Leaf, charged to `overhead`, emitted in the controller. It includes the loader snapshot each owner takes during the save. The durable tail is `rl.checkpoint.finalize`. When the async finalize is deferred, the handoff moves to a later step boundary. Then only `rl.checkpoint.finalize` says when that save became resumable, and the blocking wait for it is counted inside the next one of these spans.",
+      "attributes": [
+        {
+          "name": "rl.bucket",
+          "requirement": "required"
+        },
+        {
+          "name": "rl.iteration",
+          "requirement": "required"
+        }
+      ],
+      "bucket": "overhead"
+    },
+    "rl.sft_v2.driver": {
+      "constant": "RL_SFT_V2_DRIVER",
+      "source": "rl_spans.yaml",
+      "brief": "The SFT v2 driver, from before startup to the end of training.",
+      "note": "Umbrella, opened in the launcher script. It wraps `rl.startup` and then the training job, so it is the one span that covers the whole SFT run. The RL launchers have no counterpart: there, startup and the job are separate traces. Defined in an example launcher rather than in the library. A job started through a different launcher does not emit it.",
+      "attributes": [],
+      "bucket": null
+    },
+    "rl.sft_v2.job": {
+      "constant": "RL_SFT_V2_JOB",
+      "source": "rl_spans.yaml",
+      "brief": "The SFT v2 training job in the controller.",
+      "note": "Umbrella, opened in the controller around the whole training loop. It runs under the driver's trace context when called through Ray, so it nests under `rl.sft_v2.driver`.",
+      "attributes": [],
+      "bucket": null
+    },
+    "rl.sft_v2.policy_training": {
+      "constant": "RL_SFT_V2_POLICY_TRAINING",
+      "source": "rl_spans.yaml",
+      "brief": "The policy update for one SFT v2 step.",
+      "note": "Leaf, charged to `productive`, emitted in the controller. This is the span a goodput calculation reads as productive training time for SFT.",
+      "attributes": [
+        {
+          "name": "rl.bucket",
+          "requirement": "required"
+        },
+        {
+          "name": "rl.iteration",
+          "requirement": "required"
+        }
+      ],
+      "bucket": "productive"
+    },
+    "rl.sft_v2.prepare_batch": {
+      "constant": "RL_SFT_V2_PREPARE_BATCH",
+      "source": "rl_spans.yaml",
+      "brief": "A loader owner turning a batch it has read into training input.",
+      "note": "Leaf, charged to `overhead`. Tokenizing and shaping the batch. Emitted in the loader-owner worker, as `rl.sft_v2.read_batch` is.",
+      "attributes": [
+        {
+          "name": "rl.bucket",
+          "requirement": "required"
+        }
+      ],
+      "bucket": "overhead"
+    },
+    "rl.sft_v2.read_batch": {
+      "constant": "RL_SFT_V2_READ_BATCH",
+      "source": "rl_spans.yaml",
+      "brief": "A loader owner reading one batch from the dataset.",
+      "note": "Leaf, charged to `overhead`. Emitted in the loader-owner worker, not the controller, so it carries no step index of its own; walk up to the controller-side ancestor to place it in a step. The first one of a run includes forking the loader's worker subprocesses. When an epoch is exhausted the iterator is restarted inside this span, so that read is longer too.",
+      "attributes": [
+        {
+          "name": "rl.bucket",
+          "requirement": "required"
+        }
+      ],
+      "bucket": "overhead"
+    },
+    "rl.sft_v2.step": {
+      "constant": "RL_SFT_V2_STEP",
+      "source": "rl_spans.yaml",
+      "brief": "One SFT v2 training step.",
+      "note": "Umbrella. With async save off, the gap between two of these is the checkpoint: `rl.sft_v2.checkpointing` accounts for it.",
+      "attributes": [
+        {
+          "name": "rl.iteration",
+          "requirement": "required"
+        }
+      ],
+      "bucket": null
+    },
+    "rl.startup": {
+      "constant": "RL_STARTUP",
+      "source": "rl_spans.yaml",
+      "brief": "Everything the launcher does before training begins — the trace root for startup.",
+      "note": "Umbrella. It exists because `init_ray()` and the algorithm's `setup()` are separate top-level calls in the launcher; without a span across them their phases arrive as unrelated root traces. It closes before training begins, so the job span and everything under it form a trace of their own rather than joining this one. No startup span carries a bucket. The phases nest and the worker builds run concurrently, so adding them by bucket would multiply startup rather than measure it.",
+      "attributes": [],
+      "bucket": null
+    },
+    "rl.vllm.load_model": {
+      "constant": "RL_VLLM_LOAD_MODEL",
+      "source": "rl_spans.yaml",
+      "brief": "A generation worker loading the model into vLLM.",
+      "note": "Umbrella, and a root span in the generation worker's process, for the same reason as `rl.policy.load_model`.",
+      "attributes": [],
+      "bucket": null
+    },
+    "rl.weight_sync": {
+      "constant": "RL_WEIGHT_SYNC",
+      "source": "rl_spans.yaml",
+      "brief": "Publishing updated weights from the trainer to the generation workers.",
+      "note": "Reserved: no producer emits this name. NeMo-RL times the transfer under the timer key `weight_sync` and opens no span for it; the trainer's wait around the transfer is the `idle` leaf `rl.idle.refit_bubble`. Recorded so that a producer adding the span spells it this way. No bucket is assigned. None has been decided, and a span over the transfer would overlap `rl.idle.refit_bubble`, so charging both would count that wall clock twice.",
+      "attributes": [],
+      "bucket": null
+    }
+  },
+  "events": {
+    "nv.dl.training.numerics": {
+      "constant": "NV_DL_TRAINING_NUMERICS",
+      "source": "nv_dl_spans.yaml",
+      "brief": "Numerics-health values for one step.",
+      "note": "",
+      "attributes": [
+        {
+          "name": "nv.dl.training.step",
+          "requirement": "required"
+        },
+        {
+          "name": "nv.dl.training.learning_rate",
+          "requirement": "recommended"
+        },
+        {
+          "name": "nv.dl.training.global_batch_size",
+          "requirement": "recommended"
+        },
+        {
+          "name": "nv.dl.training.consumed_samples",
+          "requirement": "recommended"
+        },
+        {
+          "name": "nv.dl.training.grad_zeros",
+          "requirement": "recommended"
+        },
+        {
+          "name": "nv.dl.training.params_norm",
+          "requirement": "recommended"
+        },
+        {
+          "name": "nv.dl.training.skipped_iterations",
+          "requirement": "recommended"
+        },
+        {
+          "name": "nv.dl.training.nan_iterations",
+          "requirement": "recommended"
+        },
+        {
+          "name": "nv.dl.training.loss_scale",
+          "requirement": "recommended"
+        },
+        {
+          "name": "nv.dl.measurement.domain",
+          "requirement": "recommended"
+        }
+      ]
+    },
+    "nv.dl.training.objective": {
+      "constant": "NV_DL_TRAINING_OBJECTIVE",
+      "source": "nv_dl_spans.yaml",
+      "brief": "The value of one training objective at one step.",
+      "note": "N objectives produce N events at the same step. Not called loss: the same shape carries rewards, penalties and regularizers.",
+      "attributes": [
+        {
+          "name": "nv.dl.training.step",
+          "requirement": "required"
+        },
+        {
+          "name": "nv.dl.training.objective.name",
+          "requirement": "required"
+        },
+        {
+          "name": "nv.dl.training.objective.value",
+          "requirement": "required"
+        },
+        {
+          "name": "nv.dl.measurement.domain",
+          "requirement": "required"
+        },
+        {
+          "name": "nv.dl.training.objective.weight",
+          "requirement": "recommended"
+        }
+      ]
+    }
+  },
+  "attributes": {
+    "dl.batch_size": {
+      "constant": "DL_BATCH_SIZE",
+      "type": "string",
+      "brief": "TODO",
+      "source": "dl.yaml"
+    },
+    "dl.data_parallel.rank": {
+      "constant": "DL_DATA_PARALLEL_RANK",
+      "type": "string",
+      "brief": "TODO",
+      "source": "dl.yaml"
+    },
+    "dl.data_parallel.size": {
+      "constant": "DL_DATA_PARALLEL_SIZE",
+      "type": "string",
+      "brief": "TODO",
+      "source": "dl.yaml"
+    },
+    "dl.grad_norm": {
+      "constant": "DL_GRAD_NORM",
+      "type": "string",
+      "brief": "TODO",
+      "source": "dl.yaml"
+    },
+    "dl.iteration": {
+      "constant": "DL_ITERATION",
+      "type": "string",
+      "brief": "TODO",
+      "source": "dl.yaml"
+    },
+    "dl.learning_rate": {
+      "constant": "DL_LEARNING_RATE",
+      "type": "string",
+      "brief": "TODO",
+      "source": "dl.yaml"
+    },
+    "dl.loss": {
+      "constant": "DL_LOSS",
+      "type": "string",
+      "brief": "TODO",
+      "source": "dl.yaml"
+    },
+    "dl.microbatch_id": {
+      "constant": "DL_MICROBATCH_ID",
+      "type": "string",
+      "brief": "TODO",
+      "source": "dl.yaml"
+    },
+    "dl.pipeline_parallel.rank": {
+      "constant": "DL_PIPELINE_PARALLEL_RANK",
+      "type": "string",
+      "brief": "TODO",
+      "source": "dl.yaml"
+    },
+    "dl.pipeline_parallel.size": {
+      "constant": "DL_PIPELINE_PARALLEL_SIZE",
+      "type": "string",
+      "brief": "TODO",
+      "source": "dl.yaml"
+    },
+    "dl.sequence_length": {
+      "constant": "DL_SEQUENCE_LENGTH",
+      "type": "string",
+      "brief": "TODO",
+      "source": "dl.yaml"
+    },
+    "dl.tensor_parallel.rank": {
+      "constant": "DL_TENSOR_PARALLEL_RANK",
+      "type": "string",
+      "brief": "TODO",
+      "source": "dl.yaml"
+    },
+    "dl.tensor_parallel.size": {
+      "constant": "DL_TENSOR_PARALLEL_SIZE",
+      "type": "string",
+      "brief": "TODO",
+      "source": "dl.yaml"
+    },
+    "dl.throughput_tflops": {
+      "constant": "DL_THROUGHPUT_TFLOPS",
+      "type": "string",
+      "brief": "TODO",
+      "source": "dl.yaml"
+    },
+    "dl.throughput_tokens_per_sec": {
+      "constant": "DL_THROUGHPUT_TOKENS_PER_SEC",
+      "type": "string",
+      "brief": "TODO",
+      "source": "dl.yaml"
+    },
+    "gen_ai.operation.name": {
+      "constant": "GENAI_OPERATION_NAME",
+      "type": "string",
+      "brief": "Upstream OpenTelemetry semantic convention. Defined by OTel (tracked at the version in SEMCONV_VERSION), not here.",
+      "source": "gen_ai.yaml"
+    },
+    "gen_ai.provider.name": {
+      "constant": "GENAI_PROVIDER_NAME",
+      "type": "string",
+      "brief": "Upstream OpenTelemetry semantic convention. Defined by OTel (tracked at the version in SEMCONV_VERSION), not here.",
+      "source": "gen_ai.yaml"
+    },
+    "gen_ai.request.model": {
+      "constant": "GENAI_REQUEST_MODEL",
+      "type": "string",
+      "brief": "Upstream OpenTelemetry semantic convention. Defined by OTel (tracked at the version in SEMCONV_VERSION), not here.",
+      "source": "gen_ai.yaml"
+    },
+    "gen_ai.token.type": {
+      "constant": "GENAI_TOKEN_TYPE",
+      "type": "string",
+      "brief": "Upstream OpenTelemetry semantic convention. Defined by OTel (tracked at the version in SEMCONV_VERSION), not here.",
+      "source": "gen_ai.yaml"
+    },
+    "gym.num_servers": {
+      "constant": "GYM_NUM_SERVERS",
+      "type": "string",
+      "brief": "TODO",
+      "source": "gym.yaml"
+    },
+    "gym.rollout.batch_size": {
+      "constant": "GYM_ROLLOUT_BATCH_SIZE",
+      "type": "string",
+      "brief": "TODO",
+      "source": "gym.yaml"
+    },
+    "gym.server.name": {
+      "constant": "GYM_SERVER_NAME",
+      "type": "string",
+      "brief": "TODO",
+      "source": "gym.yaml"
+    },
+    "gym.server.type": {
+      "constant": "GYM_SERVER_TYPE",
+      "type": "string",
+      "brief": "TODO",
+      "source": "gym.yaml"
+    },
+    "gym.verify.success_rate": {
+      "constant": "GYM_VERIFY_SUCCESS_RATE",
+      "type": "string",
+      "brief": "TODO",
+      "source": "gym.yaml"
+    },
+    "host.name": {
+      "constant": "HOST_NAME",
+      "type": "string",
+      "brief": "Upstream OpenTelemetry semantic convention. Defined by OTel (tracked at the version in SEMCONV_VERSION), not here.",
+      "source": "host.yaml"
+    },
+    "inverted.delta_seconds": {
+      "constant": "INVERTED_DELTA_SECONDS",
+      "type": "string",
+      "brief": "The inversion amount, start_epoch_seconds - end_epoch_seconds, in seconds (always positive). Serialized as a string.",
+      "source": "inverted.yaml"
+    },
+    "inverted.end_epoch_seconds": {
+      "constant": "INVERTED_END_EPOCH_SECONDS",
+      "type": "string",
+      "brief": "The original end_epoch_seconds supplied by the caller, before clamping, in seconds since the Unix epoch. Serialized as a string.",
+      "source": "inverted.yaml"
+    },
+    "inverted.skew": {
+      "constant": "INVERTED_SKEW",
+      "type": "boolean",
+      "brief": "True on a span whose supplied end_epoch_seconds was earlier than its start_epoch_seconds. Marks that the interval was clamped to zero duration because of probable clock skew.",
+      "source": "inverted.yaml"
+    },
+    "inverted.start_epoch_seconds": {
+      "constant": "INVERTED_START_EPOCH_SECONDS",
+      "type": "string",
+      "brief": "The original start_epoch_seconds supplied by the caller, before clamping, in seconds since the Unix epoch. Serialized as a string.",
+      "source": "inverted.yaml"
+    },
+    "k8s.container.name": {
+      "constant": "K8S_CONTAINER_NAME",
+      "type": "string",
+      "brief": "Upstream OpenTelemetry semantic convention. Defined by OTel (tracked at the version in SEMCONV_VERSION), not here.",
+      "source": "k8s.yaml"
+    },
+    "k8s.job.name": {
+      "constant": "K8S_JOB_NAME",
+      "type": "string",
+      "brief": "Upstream OpenTelemetry semantic convention. Defined by OTel (tracked at the version in SEMCONV_VERSION), not here.",
+      "source": "k8s.yaml"
+    },
+    "k8s.namespace.name": {
+      "constant": "K8S_NAMESPACE_NAME",
+      "type": "string",
+      "brief": "Upstream OpenTelemetry semantic convention. Defined by OTel (tracked at the version in SEMCONV_VERSION), not here.",
+      "source": "k8s.yaml"
+    },
+    "k8s.node.name": {
+      "constant": "K8S_NODE_NAME",
+      "type": "string",
+      "brief": "Upstream OpenTelemetry semantic convention. Defined by OTel (tracked at the version in SEMCONV_VERSION), not here.",
+      "source": "k8s.yaml"
+    },
+    "k8s.pod.name": {
+      "constant": "K8S_POD_NAME",
+      "type": "string",
+      "brief": "Upstream OpenTelemetry semantic convention. Defined by OTel (tracked at the version in SEMCONV_VERSION), not here.",
+      "source": "k8s.yaml"
+    },
+    "k8s.pod.uid": {
+      "constant": "K8S_POD_UID",
+      "type": "string",
+      "brief": "Upstream OpenTelemetry semantic convention. Defined by OTel (tracked at the version in SEMCONV_VERSION), not here.",
+      "source": "k8s.yaml"
+    },
+    "nemo.gym.checkpoint.episodes": {
+      "constant": "NEMO_GYM_CHECKPOINT_EPISODES",
+      "type": "int",
+      "brief": "The number of episodes a checkpoint operation covers.",
+      "source": "nemo_gym.yaml"
+    },
+    "nemo.gym.checkpoint.id": {
+      "constant": "NEMO_GYM_CHECKPOINT_ID",
+      "type": "string",
+      "brief": "The id of the partial-rollout checkpoint an operation belongs to.",
+      "source": "nemo_gym.yaml"
+    },
+    "nemo.gym.checkpoint.instance": {
+      "constant": "NEMO_GYM_CHECKPOINT_INSTANCE",
+      "type": "string",
+      "brief": "Which instance of its kind ran a checkpoint operation.",
+      "source": "nemo_gym.yaml"
+    },
+    "nemo.gym.checkpoint.participant_kind": {
+      "constant": "NEMO_GYM_CHECKPOINT_PARTICIPANT_KIND",
+      "type": "string",
+      "brief": "The kind of participant that ran a checkpoint operation.",
+      "source": "nemo_gym.yaml"
+    },
+    "nemo.gym.checkpoint.participants": {
+      "constant": "NEMO_GYM_CHECKPOINT_PARTICIPANTS",
+      "type": "int",
+      "brief": "The number of participants a coordinating operation or prepare stage addresses.",
+      "source": "nemo_gym.yaml"
+    },
+    "nemo.gym.checkpoint.prepared": {
+      "constant": "NEMO_GYM_CHECKPOINT_PREPARED",
+      "type": "boolean",
+      "brief": "Whether every kind of participant was ready by the deadline.",
+      "source": "nemo_gym.yaml"
+    },
+    "nemo.gym.checkpoint.rollouts": {
+      "constant": "NEMO_GYM_CHECKPOINT_ROLLOUTS",
+      "type": "int",
+      "brief": "The number of rollouts a checkpoint operation covers.",
+      "source": "nemo_gym.yaml"
+    },
+    "nemo.gym.http.destination.server.name": {
+      "constant": "NEMO_GYM_HTTP_DESTINATION_SERVER_NAME",
+      "type": "string",
+      "brief": "The configured name of the Gym server an outbound call goes to.",
+      "source": "nemo_gym.yaml"
+    },
+    "nemo.gym.rollout.dispatch.name": {
+      "constant": "NEMO_GYM_ROLLOUT_DISPATCH_NAME",
+      "type": "string",
+      "brief": "The name a rollout was dispatched under.",
+      "source": "nemo_gym.yaml"
+    },
+    "nemo.gym.rollout.id": {
+      "constant": "NEMO_GYM_ROLLOUT_ID",
+      "type": "string",
+      "brief": "NeMo-Gym's correlation id for one rollout.",
+      "source": "nemo_gym.yaml"
+    },
+    "nemo.gym.rollout.repeat": {
+      "constant": "NEMO_GYM_ROLLOUT_REPEAT",
+      "type": "int",
+      "brief": "Which repeat of its task a dispatched rollout is.",
+      "source": "nemo_gym.yaml"
+    },
+    "nemo.gym.rollout.reward": {
+      "constant": "NEMO_GYM_ROLLOUT_REWARD",
+      "type": "double",
+      "brief": "The reward a verification returned for a rollout.",
+      "source": "nemo_gym.yaml"
+    },
+    "nemo.gym.sandbox.allocation.component_count": {
+      "constant": "NEMO_GYM_SANDBOX_ALLOCATION_COMPONENT_COUNT",
+      "type": "int",
+      "brief": "The number of components the allocation lists.",
+      "source": "nemo_gym.yaml"
+    },
+    "nemo.gym.sandbox.allocation.designator.id": {
+      "constant": "NEMO_GYM_SANDBOX_ALLOCATION_DESIGNATOR_ID",
+      "type": "string",
+      "brief": "The id of the infrastructure object that backs the sandbox.",
+      "source": "nemo_gym.yaml"
+    },
+    "nemo.gym.sandbox.allocation.designator.kind": {
+      "constant": "NEMO_GYM_SANDBOX_ALLOCATION_DESIGNATOR_KIND",
+      "type": "string",
+      "brief": "The kind of infrastructure object that backs the sandbox.",
+      "source": "nemo_gym.yaml"
+    },
+    "nemo.gym.sandbox.allocation.designator.scope": {
+      "constant": "NEMO_GYM_SANDBOX_ALLOCATION_DESIGNATOR_SCOPE",
+      "type": "string",
+      "brief": "The deployment, cluster or daemon in which the designator id is meaningful.",
+      "source": "nemo_gym.yaml"
+    },
+    "nemo.gym.sandbox.allocation.host.id": {
+      "constant": "NEMO_GYM_SANDBOX_ALLOCATION_HOST_ID",
+      "type": "string",
+      "brief": "The id of the host the sandbox was placed on.",
+      "source": "nemo_gym.yaml"
+    },
+    "nemo.gym.sandbox.allocation.host.kind": {
+      "constant": "NEMO_GYM_SANDBOX_ALLOCATION_HOST_KIND",
+      "type": "string",
+      "brief": "The kind of host the sandbox was placed on.",
+      "source": "nemo_gym.yaml"
+    },
+    "nemo.gym.sandbox.allocation.host.scope": {
+      "constant": "NEMO_GYM_SANDBOX_ALLOCATION_HOST_SCOPE",
+      "type": "string",
+      "brief": "The deployment, cluster or daemon in which the host id is meaningful.",
+      "source": "nemo_gym.yaml"
+    },
+    "nemo.gym.sandbox.allocation.source": {
+      "constant": "NEMO_GYM_SANDBOX_ALLOCATION_SOURCE",
+      "type": "string",
+      "brief": "Where the provider read the allocation from.",
+      "source": "nemo_gym.yaml"
+    },
+    "nemo.gym.sandbox.error_type": {
+      "constant": "NEMO_GYM_SANDBOX_ERROR_TYPE",
+      "type": "string",
+      "brief": "The kind of error a sandbox command ended with.",
+      "source": "nemo_gym.yaml"
+    },
+    "nemo.gym.sandbox.id": {
+      "constant": "NEMO_GYM_SANDBOX_ID",
+      "type": "string",
+      "brief": "The provider's id for one sandbox.",
+      "source": "nemo_gym.yaml"
+    },
+    "nemo.gym.sandbox.provider": {
+      "constant": "NEMO_GYM_SANDBOX_PROVIDER",
+      "type": "string",
+      "brief": "The name of the sandbox provider that served the operation.",
+      "source": "nemo_gym.yaml"
+    },
+    "nemo.gym.sandbox.request.id": {
+      "constant": "NEMO_GYM_SANDBOX_REQUEST_ID",
+      "type": "string",
+      "brief": "NeMo-Gym's id for one logical request for a sandbox.",
+      "source": "nemo_gym.yaml"
+    },
+    "nemo.gym.sandbox.requested.count": {
+      "constant": "NEMO_GYM_SANDBOX_REQUESTED_COUNT",
+      "type": "int",
+      "brief": "The number of sandboxes one request asks for.",
+      "source": "nemo_gym.yaml"
+    },
+    "nemo.gym.sandbox.requested.cpu": {
+      "constant": "NEMO_GYM_SANDBOX_REQUESTED_CPU",
+      "type": "double",
+      "brief": "The CPU cores the sandbox request declares.",
+      "source": "nemo_gym.yaml"
+    },
+    "nemo.gym.sandbox.requested.disk_gib": {
+      "constant": "NEMO_GYM_SANDBOX_REQUESTED_DISK_GIB",
+      "type": "double",
+      "brief": "The disk, in GiB, the sandbox request declares.",
+      "source": "nemo_gym.yaml"
+    },
+    "nemo.gym.sandbox.requested.memory_mib": {
+      "constant": "NEMO_GYM_SANDBOX_REQUESTED_MEMORY_MIB",
+      "type": "double",
+      "brief": "The memory, in MiB, the sandbox request declares.",
+      "source": "nemo_gym.yaml"
+    },
+    "nemo.gym.sandbox.requested.sidecar_count": {
+      "constant": "NEMO_GYM_SANDBOX_REQUESTED_SIDECAR_COUNT",
+      "type": "int",
+      "brief": "The number of sidecars the requested sandbox declares.",
+      "source": "nemo_gym.yaml"
+    },
+    "nemo.gym.sandbox.resource.error_type": {
+      "constant": "NEMO_GYM_SANDBOX_RESOURCE_ERROR_TYPE",
+      "type": "string",
+      "brief": "The exception type of a resource reading that failed.",
+      "source": "nemo_gym.yaml"
+    },
+    "nemo.gym.sandbox.resource.final": {
+      "constant": "NEMO_GYM_SANDBOX_RESOURCE_FINAL",
+      "type": "boolean",
+      "brief": "Whether a resource reading is the last one taken for its sandbox.",
+      "source": "nemo_gym.yaml"
+    },
+    "nemo.gym.sandbox.resource.status": {
+      "constant": "NEMO_GYM_SANDBOX_RESOURCE_STATUS",
+      "type": "string",
+      "brief": "Whether the provider returned a resource reading.",
+      "source": "nemo_gym.yaml"
+    },
+    "nemo.gym.sandbox.return_code": {
+      "constant": "NEMO_GYM_SANDBOX_RETURN_CODE",
+      "type": "int",
+      "brief": "The exit code of a command run in a sandbox.",
+      "source": "nemo_gym.yaml"
+    },
+    "nemo.gym.sandbox.transfer.size_bytes": {
+      "constant": "NEMO_GYM_SANDBOX_TRANSFER_SIZE_BYTES",
+      "type": "int",
+      "brief": "The number of bytes an upload or download moved.",
+      "source": "nemo_gym.yaml"
+    },
+    "nemo.gym.server.name": {
+      "constant": "NEMO_GYM_SERVER_NAME",
+      "type": "string",
+      "brief": "The configured name of the Gym server that emitted the span.",
+      "source": "nemo_gym.yaml"
+    },
+    "nemo.gym.server.type": {
+      "constant": "NEMO_GYM_SERVER_TYPE",
+      "type": "string",
+      "brief": "The kind of Gym server.",
+      "source": "nemo_gym.yaml"
+    },
+    "nemo.gym.server.worker": {
+      "constant": "NEMO_GYM_SERVER_WORKER",
+      "type": "boolean",
+      "brief": "Whether the process is a worker of a multi-process server.",
+      "source": "nemo_gym.yaml"
+    },
+    "nemo.gym.startup.outcome": {
+      "constant": "NEMO_GYM_STARTUP_OUTCOME",
+      "type": "string",
+      "brief": "How a startup ended.",
+      "source": "nemo_gym.yaml"
+    },
+    "nemo.gym.startup.stage": {
+      "constant": "NEMO_GYM_STARTUP_STAGE",
+      "type": "string",
+      "brief": "The name of the startup stage a span covers.",
+      "source": "nemo_gym.yaml"
+    },
+    "nemo.gym.task.id": {
+      "constant": "NEMO_GYM_TASK_ID",
+      "type": "string",
+      "brief": "The id of the task a dispatched rollout belongs to.",
+      "source": "nemo_gym.yaml"
+    },
+    "nemo.run.id": {
+      "constant": "NEMO_RUN_ID",
+      "type": "string",
+      "brief": "TODO",
+      "source": "nemo.yaml"
+    },
+    "nemo.span.truncated": {
+      "constant": "NEMO_SPAN_TRUNCATED",
+      "type": "string",
+      "brief": "TODO",
+      "source": "nemo.yaml"
+    },
+    "nemo.user.id": {
+      "constant": "NEMO_USER_ID",
+      "type": "string",
+      "brief": "TODO",
+      "source": "nemo.yaml"
+    },
+    "nv.dl.campaign.stage": {
+      "constant": "NV_DL_CAMPAIGN_STAGE",
+      "type": "string",
+      "brief": "The phase of the model's training campaign this job belongs to.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.job.uuid": {
+      "constant": "NV_DL_JOB_UUID",
+      "type": "string",
+      "brief": "The training effort as submitted. Stable across every restart and requeue.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.launch.container.image": {
+      "constant": "NV_DL_LAUNCH_CONTAINER_IMAGE",
+      "type": "string",
+      "brief": "Container image name, tag and digest.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.launch.nnodes.active": {
+      "constant": "NV_DL_LAUNCH_NNODES_ACTIVE",
+      "type": "int",
+      "brief": "The number of nodes meant to run the workload, excluding spares.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.launch.nnodes.spare": {
+      "constant": "NV_DL_LAUNCH_NNODES_SPARE",
+      "type": "int",
+      "brief": "Allocated nodes held back from the workload (allocation minus active).",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.local_rank": {
+      "constant": "NV_DL_LOCAL_RANK",
+      "type": "int",
+      "brief": "This participant's rank within its node.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.measurement.domain": {
+      "constant": "NV_DL_MEASUREMENT_DOMAIN",
+      "type": "string",
+      "brief": "The reduction a reported value represents.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.provider.name": {
+      "constant": "NV_DL_PROVIDER_NAME",
+      "type": "string",
+      "brief": "The execution engine running the workload, not the framework wrapping it.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.rank": {
+      "constant": "NV_DL_RANK",
+      "type": "int",
+      "brief": "This participant's global rank in the training world.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.resiliency.gpu_sniff.benchmark": {
+      "constant": "NV_DL_RESILIENCY_GPU_SNIFF_BENCHMARK",
+      "type": "string",
+      "brief": "Which benchmark this measurement is from.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.resiliency.gpu_sniff.tag": {
+      "constant": "NV_DL_RESILIENCY_GPU_SNIFF_TAG",
+      "type": "string",
+      "brief": "Free-text label for which invocation of the sniff test this is.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.resiliency.gpu_sniff.unit": {
+      "constant": "NV_DL_RESILIENCY_GPU_SNIFF_UNIT",
+      "type": "string",
+      "brief": "The unit of `nv.dl.resiliency.gpu_sniff.value`, as a runtime value.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.resiliency.gpu_sniff.value": {
+      "constant": "NV_DL_RESILIENCY_GPU_SNIFF_VALUE",
+      "type": "double",
+      "brief": "The measured value.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.role": {
+      "constant": "NV_DL_ROLE",
+      "type": "string",
+      "brief": "What kind of process this is.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.run.uuid": {
+      "constant": "NV_DL_RUN_UUID",
+      "type": "string",
+      "brief": "One incarnation of the job. Changes on every restart.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.software.cuda": {
+      "constant": "NV_DL_SOFTWARE_CUDA",
+      "type": "string",
+      "brief": "CUDA version PyTorch was built against.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.software.nccl": {
+      "constant": "NV_DL_SOFTWARE_NCCL",
+      "type": "string",
+      "brief": "NCCL version.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.software.torch": {
+      "constant": "NV_DL_SOFTWARE_TORCH",
+      "type": "string",
+      "brief": "PyTorch version.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.software.transformer_engine": {
+      "constant": "NV_DL_SOFTWARE_TRANSFORMER_ENGINE",
+      "type": "string",
+      "brief": "TransformerEngine version.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.topology.size.dp": {
+      "constant": "NV_DL_TOPOLOGY_SIZE_DP",
+      "type": "int",
+      "brief": "Data-parallel degree: the number of model replicas trained in parallel.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.topology.size.pp": {
+      "constant": "NV_DL_TOPOLOGY_SIZE_PP",
+      "type": "int",
+      "brief": "Pipeline-parallel degree: the number of pipeline stages the model is split into.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.topology.size.tp": {
+      "constant": "NV_DL_TOPOLOGY_SIZE_TP",
+      "type": "int",
+      "brief": "Tensor-parallel degree: the number of ranks the model's tensors are sharded across.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.training.checkpoint.last_iteration_step": {
+      "constant": "NV_DL_TRAINING_CHECKPOINT_LAST_ITERATION_STEP",
+      "type": "int",
+      "brief": "The step of the checkpoint that became durable during this finalize.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.training.checkpoint.source_iteration": {
+      "constant": "NV_DL_TRAINING_CHECKPOINT_SOURCE_ITERATION",
+      "type": "int",
+      "brief": "The step of the checkpoint a load read.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.training.checkpoint.source_path": {
+      "constant": "NV_DL_TRAINING_CHECKPOINT_SOURCE_PATH",
+      "type": "string",
+      "brief": "The path of the checkpoint a load read.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.training.config.global_batch_size": {
+      "constant": "NV_DL_TRAINING_CONFIG_GLOBAL_BATCH_SIZE",
+      "type": "int",
+      "brief": "Configured global batch size, in samples.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.training.config.micro_batch_size": {
+      "constant": "NV_DL_TRAINING_CONFIG_MICRO_BATCH_SIZE",
+      "type": "int",
+      "brief": "Configured micro-batch size, in samples (the per-pipeline-micro-step batch). Lens spells this `micro_batch_size`; the standalone registry spells it `microbatch_size`. The Lens spelling is recorded here as-is; reconciling the two is deferred (see model/README.md).",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.training.config.optimizer": {
+      "constant": "NV_DL_TRAINING_CONFIG_OPTIMIZER",
+      "type": "string",
+      "brief": "Optimizer type.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.training.config.recompute_granularity": {
+      "constant": "NV_DL_TRAINING_CONFIG_RECOMPUTE_GRANULARITY",
+      "type": "string",
+      "brief": "Activation recomputation granularity.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.training.config.sequence_length": {
+      "constant": "NV_DL_TRAINING_CONFIG_SEQUENCE_LENGTH",
+      "type": "int",
+      "brief": "Sequence length, in tokens.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.training.consumed_samples": {
+      "constant": "NV_DL_TRAINING_CONSUMED_SAMPLES",
+      "type": "int",
+      "brief": "Cumulative samples consumed by the job up to and including this step.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.training.evaluate.iteration": {
+      "constant": "NV_DL_TRAINING_EVALUATE_ITERATION",
+      "type": "int",
+      "brief": "The evaluation iteration within the current evaluation pass.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.training.evaluate.iteration_count": {
+      "constant": "NV_DL_TRAINING_EVALUATE_ITERATION_COUNT",
+      "type": "int",
+      "brief": "The number of iterations in this evaluation pass.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.training.global_batch_size": {
+      "constant": "NV_DL_TRAINING_GLOBAL_BATCH_SIZE",
+      "type": "int",
+      "brief": "Global batch size in effect at this step.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.training.grad_zeros": {
+      "constant": "NV_DL_TRAINING_GRAD_ZEROS",
+      "type": "int",
+      "brief": "Count of zero entries in the gradient at this step.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.training.iteration.is_first": {
+      "constant": "NV_DL_TRAINING_ITERATION_IS_FIRST",
+      "type": "boolean",
+      "brief": "Whether this is the first iteration this process executed.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.training.iteration.skipped": {
+      "constant": "NV_DL_TRAINING_ITERATION_SKIPPED",
+      "type": "boolean",
+      "brief": "Whether this iteration's optimizer update was skipped.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.training.learning_rate": {
+      "constant": "NV_DL_TRAINING_LEARNING_RATE",
+      "type": "double",
+      "brief": "Learning rate applied at this step.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.training.loss_scale": {
+      "constant": "NV_DL_TRAINING_LOSS_SCALE",
+      "type": "double",
+      "brief": "Mixed-precision gradient loss scale at this step.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.training.nan_iterations": {
+      "constant": "NV_DL_TRAINING_NAN_ITERATIONS",
+      "type": "int",
+      "brief": "Number of iterations that produced a non-finite loss.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.training.objective.name": {
+      "constant": "NV_DL_TRAINING_OBJECTIVE_NAME",
+      "type": "string",
+      "brief": "Which training objective this value belongs to.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.training.objective.value": {
+      "constant": "NV_DL_TRAINING_OBJECTIVE_VALUE",
+      "type": "double",
+      "brief": "The reported value of this objective at this step.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.training.objective.weight": {
+      "constant": "NV_DL_TRAINING_OBJECTIVE_WEIGHT",
+      "type": "double",
+      "brief": "Coefficient this objective carries in the combined loss.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.training.optimizer.update_successful": {
+      "constant": "NV_DL_TRAINING_OPTIMIZER_UPDATE_SUCCESSFUL",
+      "type": "boolean",
+      "brief": "Whether the optimizer step applied its update.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.training.params_norm": {
+      "constant": "NV_DL_TRAINING_PARAMS_NORM",
+      "type": "double",
+      "brief": "Global parameter norm at this step.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.training.resume_iteration": {
+      "constant": "NV_DL_TRAINING_RESUME_ITERATION",
+      "type": "int",
+      "brief": "The step training resumes from after a checkpoint load.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.training.skipped_iterations": {
+      "constant": "NV_DL_TRAINING_SKIPPED_ITERATIONS",
+      "type": "int",
+      "brief": "Number of iterations skipped, e.g. for non-finite gradients.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.training.step": {
+      "constant": "NV_DL_TRAINING_STEP",
+      "type": "int",
+      "brief": "Global training step, monotonic within a job across restarts.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.training.target.train_iters": {
+      "constant": "NV_DL_TRAINING_TARGET_TRAIN_ITERS",
+      "type": "int",
+      "brief": "Target number of training iterations. Lens spells this `train_iters`; the standalone registry spells it `train_iterations`. The Lens spelling is recorded here as-is; reconciling the two is deferred (see model/README.md).",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.training.target.train_samples": {
+      "constant": "NV_DL_TRAINING_TARGET_TRAIN_SAMPLES",
+      "type": "int",
+      "brief": "Target number of training samples.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.training.target.train_tokens": {
+      "constant": "NV_DL_TRAINING_TARGET_TRAIN_TOKENS",
+      "type": "int",
+      "brief": "Target number of training tokens.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.dl.world_size": {
+      "constant": "NV_DL_WORLD_SIZE",
+      "type": "int",
+      "brief": "Total number of participants in the training world.",
+      "source": "nv_dl.yaml"
+    },
+    "nv.gpu.compute_capability": {
+      "constant": "NV_GPU_COMPUTE_CAPABILITY",
+      "type": "string",
+      "brief": "CUDA compute capability, as `major.minor`.",
+      "source": "nv_gpu.yaml"
+    },
+    "nv.gpu.driver_version": {
+      "constant": "NV_GPU_DRIVER_VERSION",
+      "type": "string",
+      "brief": "NVIDIA driver version.",
+      "source": "nv_gpu.yaml"
+    },
+    "nv.gpu.index": {
+      "constant": "NV_GPU_INDEX",
+      "type": "int",
+      "brief": "The GPU's physical index on its host.",
+      "source": "nv_gpu.yaml"
+    },
+    "nv.gpu.memory_total": {
+      "constant": "NV_GPU_MEMORY_TOTAL",
+      "type": "int",
+      "brief": "Total GPU memory, in bytes.",
+      "source": "nv_gpu.yaml"
+    },
+    "nv.gpu.model": {
+      "constant": "NV_GPU_MODEL",
+      "type": "string",
+      "brief": "The GPU model name.",
+      "source": "nv_gpu.yaml"
+    },
+    "nv.gpu.pci_bus_id": {
+      "constant": "NV_GPU_PCI_BUS_ID",
+      "type": "string",
+      "brief": "The GPU's PCI bus id.",
+      "source": "nv_gpu.yaml"
+    },
+    "nv.gpu.serial": {
+      "constant": "NV_GPU_SERIAL",
+      "type": "string",
+      "brief": "The GPU's serial number.",
+      "source": "nv_gpu.yaml"
+    },
+    "nv.gpu.uuid": {
+      "constant": "NV_GPU_UUID",
+      "type": "string",
+      "brief": "The GPU's NVML UUID.",
+      "source": "nv_gpu.yaml"
+    },
+    "rl.algorithm": {
+      "constant": "RL_ALGORITHM",
+      "type": "string",
+      "brief": "TODO",
+      "source": "rl.yaml"
+    },
+    "rl.bucket": {
+      "constant": "RL_BUCKET",
+      "type": "string",
+      "brief": "The goodput bucket a leaf span's duration is charged to.",
+      "source": "rl.yaml"
+    },
+    "rl.efficiency.category": {
+      "constant": "RL_EFFICIENCY_CATEGORY",
+      "type": "string",
+      "brief": "Why an idle span was waiting — NeMo-RL's raw efficiency category.",
+      "source": "rl.yaml"
+    },
+    "rl.generation.backend": {
+      "constant": "RL_GENERATION_BACKEND",
+      "type": "string",
+      "brief": "TODO",
+      "source": "rl.yaml"
+    },
+    "rl.iteration": {
+      "constant": "RL_ITERATION",
+      "type": "int",
+      "brief": "The training step a span belongs to, counted from 1 across the whole run.",
+      "source": "rl.yaml"
+    },
+    "rl.num_rollouts": {
+      "constant": "RL_NUM_ROLLOUTS",
+      "type": "string",
+      "brief": "TODO",
+      "source": "rl.yaml"
+    },
+    "rl.reward": {
+      "constant": "RL_REWARD",
+      "type": "string",
+      "brief": "TODO",
+      "source": "rl.yaml"
+    },
+    "rl.rollout.attempt": {
+      "constant": "RL_ROLLOUT_ATTEMPT",
+      "type": "int",
+      "brief": "Which dispatch attempt a rollout span is, counting from 0.",
+      "source": "rl.yaml"
+    },
+    "rl.target_step": {
+      "constant": "RL_TARGET_STEP",
+      "type": "int",
+      "brief": "The weight version a rollout dispatch is generating for.",
+      "source": "rl.yaml"
+    },
+    "rl.weight_version": {
+      "constant": "RL_WEIGHT_VERSION",
+      "type": "int",
+      "brief": "The policy weight version a training step trained from.",
+      "source": "rl.yaml"
+    },
+    "slurm.array.count": {
+      "constant": "SLURM_ARRAY_COUNT",
+      "type": "int",
+      "brief": "How many elements the array has — 1 for a plain job.",
+      "source": "slurm.yaml"
+    },
+    "slurm.array.job_id": {
+      "constant": "SLURM_ARRAY_JOB_ID",
+      "type": "string",
+      "brief": "The shared base array job id.",
+      "source": "slurm.yaml"
+    },
+    "slurm.array.sluid": {
+      "constant": "SLURM_ARRAY_SLUID",
+      "type": "string",
+      "brief": "The sluid of the array job as a whole.",
+      "source": "slurm.yaml"
+    },
+    "slurm.array.task_id": {
+      "constant": "SLURM_ARRAY_TASK_ID",
+      "type": "string",
+      "brief": "The array element index within the array job.",
+      "source": "slurm.yaml"
+    },
+    "slurm.cluster": {
+      "constant": "SLURM_CLUSTER",
+      "type": "string",
+      "brief": "RETIRED alias for the cluster name. Use `slurm.cluster.name` (SLURM_CLUSTER_NAME) instead — that is the live key the resource deriver emits and the seed for nv.dl.job.uuid. `slurm.cluster` is kept in SLURM_RETIRED_RESOURCE_ATTRIBUTE_KEYS only for back-reference; both are retained deliberately, do not delete either.",
+      "source": "slurm.yaml"
+    },
+    "slurm.cluster.name": {
+      "constant": "SLURM_CLUSTER_NAME",
+      "type": "string",
+      "brief": "The cluster the job ran on. This is the live, canonical cluster key: the resource deriver emits it and nv.dl.job.uuid is seeded from it. Prefer this over the retired `slurm.cluster`.",
+      "source": "slurm.yaml"
+    },
+    "slurm.head_node.name": {
+      "constant": "SLURM_HEAD_NODE_NAME",
+      "type": "string",
+      "brief": "The node SLURM ran the batch script on.",
+      "source": "slurm.yaml"
+    },
+    "slurm.job.account": {
+      "constant": "SLURM_JOB_ACCOUNT",
+      "type": "string",
+      "brief": "The account the job is billed to.",
+      "source": "slurm.yaml"
+    },
+    "slurm.job.id": {
+      "constant": "SLURM_JOB_ID",
+      "type": "string",
+      "brief": "The SLURM job id. For an array job this is the per-element id.",
+      "source": "slurm.yaml"
+    },
+    "slurm.job.id.raw": {
+      "constant": "SLURM_JOB_ID_RAW",
+      "type": "string",
+      "brief": "The raw `$SLURM_JOB_ID` as reported by the scheduler, before array normalization. For an array element this is the element's own job id; `slurm.job.id` is the normalized `<array_job_id>_<task_id>` form. Live (emitted by the resource deriver).",
+      "source": "slurm.yaml"
+    },
+    "slurm.job.name": {
+      "constant": "SLURM_JOB_NAME",
+      "type": "string",
+      "brief": "The job name given at submission.",
+      "source": "slurm.yaml"
+    },
+    "slurm.job.qos": {
+      "constant": "SLURM_JOB_QOS",
+      "type": "string",
+      "brief": "The quality-of-service class.",
+      "source": "slurm.yaml"
+    },
+    "slurm.job.reservation": {
+      "constant": "SLURM_JOB_RESERVATION",
+      "type": "string",
+      "brief": "The reservation this job ran under, if any.",
+      "source": "slurm.yaml"
+    },
+    "slurm.job.user": {
+      "constant": "SLURM_JOB_USER",
+      "type": "string",
+      "brief": "The submitting user.",
+      "source": "slurm.yaml"
+    },
+    "slurm.nnodes": {
+      "constant": "SLURM_NNODES",
+      "type": "int",
+      "brief": "Number of nodes allocated.",
+      "source": "slurm.yaml"
+    },
+    "slurm.nodelist": {
+      "constant": "SLURM_NODELIST",
+      "type": "string",
+      "brief": "RETIRED. The scheduler's compressed nodelist expression for the allocation (e.g. `node[01-08]`). Kept in SLURM_RETIRED_RESOURCE_ATTRIBUTE_KEYS; not emitted today.",
+      "source": "slurm.yaml"
+    },
+    "slurm.ntasks": {
+      "constant": "SLURM_NTASKS",
+      "type": "int",
+      "brief": "Number of tasks allocated.",
+      "source": "slurm.yaml"
+    },
+    "slurm.partition": {
+      "constant": "SLURM_PARTITION",
+      "type": "string",
+      "brief": "The scheduler partition the job ran in.",
+      "source": "slurm.yaml"
+    },
+    "slurm.restart_count": {
+      "constant": "SLURM_RESTART_COUNT",
+      "type": "int",
+      "brief": "How many times this job element has been requeued.",
+      "source": "slurm.yaml"
+    },
+    "slurm.segment": {
+      "constant": "SLURM_SEGMENT",
+      "type": "string",
+      "brief": "The sbatch `--segment` directive.",
+      "source": "slurm.yaml"
+    },
+    "slurm.sluid": {
+      "constant": "SLURM_SLUID",
+      "type": "string",
+      "brief": "Execution-episode key — unique per (array element x requeue attempt).",
+      "source": "slurm.yaml"
+    },
+    "slurm.topology.addr": {
+      "constant": "SLURM_TOPOLOGY_ADDR",
+      "type": "string",
+      "brief": "The node's topology address as the scheduler reports it.",
+      "source": "slurm.yaml"
+    },
+    "slurm.topology.addr_pattern": {
+      "constant": "SLURM_TOPOLOGY_ADDR_PATTERN",
+      "type": "string",
+      "brief": "The pattern describing how to parse `slurm.topology.addr`.",
+      "source": "slurm.yaml"
+    },
+    "slurm.torchelastic.restart_count": {
+      "constant": "SLURM_TORCHELASTIC_RESTART_COUNT",
+      "type": "int",
+      "brief": "RETIRED. Count of torchelastic (in-job elastic-agent) restarts, distinct from scheduler requeues (`slurm.restart_count`). Kept in SLURM_RETIRED_RESOURCE_ATTRIBUTE_KEYS; the torchelastic restart count now feeds nv.dl.run.uuid derivation directly rather than being emitted as its own attribute.",
+      "source": "slurm.yaml"
+    },
+    "wandb.entity": {
+      "constant": "WANDB_ENTITY",
+      "type": "string",
+      "brief": "TODO",
+      "source": "wandb.yaml"
+    },
+    "wandb.project": {
+      "constant": "WANDB_PROJECT",
+      "type": "string",
+      "brief": "TODO",
+      "source": "wandb.yaml"
+    }
+  }
+}
