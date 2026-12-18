@@ -58,6 +58,12 @@ EXAMPLE_OTEL_ENABLED=1 EXAMPLE_OTEL_EXPORTER=console EXAMPLE_OTEL_SPAN_GROUPS=pe
 grep -o '"name": "nv[^"]*"' /tmp/onelogger-example.log | sort | uniq -c
 ```
 
+To run it under Slurm and export to a collector, `train_onelogger_migration.sbatch` wraps
+`after/train.py` in the launch layer of
+[`../pytorch-training/train_pytorch.sbatch`](../pytorch-training/train_pytorch.sbatch): it
+emits the `nv.dl.launch` trace, then trains twice, the second time loading a checkpoint.
+Edit the lines marked `[EDIT]` first.
+
 With the defaults (20 iterations, a save every 10, one evaluation of 4 batches):
 
 ```text
