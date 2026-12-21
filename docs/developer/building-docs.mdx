@@ -83,7 +83,7 @@ Do not add new nightly pages under `docs/fern/versions/nightly/`. Stable version
 
 ## Continuous Integration
 
-Pull requests that modify documentation run Fern configuration, MDX safety, API generation, and offline link checks. A second workflow can publish a hosted preview and update the pull request when `PUBLISH_FERN_PREVIEWS=true` and `DOCS_FERN_TOKEN` are configured.
+Pull requests that modify documentation run Fern configuration, MDX safety, API generation, and offline link checks. When `PUBLISH_FERN=true`, a second workflow publishes a hosted preview and updates the pull request. An organization automation starts it after `/ok to test`, and the shared Fern docs service holds the Fern token.
 
 Merges to `main` that modify `docs/` publish the site through Fern. The deployment contains both the frozen `0.1.0` version and the current nightly version.
 
