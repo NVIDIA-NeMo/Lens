@@ -15,7 +15,8 @@
 # Publishes the stable 0.1.0 snapshot and current nightly documentation.
 #
 # Required configuration:
-# - Organization secret: DOCS_FERN_TOKEN
+# - Organization secret: OIDC_EXCHANGE_URL. The shared Fern docs service holds
+#   the Fern token and publishes for this workflow on main only.
 # - Repository or organization variable: PUBLISH_FERN=true
 
 name: Publish Fern Docs
@@ -37,14 +38,14 @@ concurrency:
   group: fern-publish
   cancel-in-progress: true
 
-env:
-  FERN_NO_VERSION_REDIRECTION: "true"
-
 jobs:
   publish:
     if: vars.PUBLISH_FERN == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -56,19 +57,29 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Install Fern CLI
-        run: npm ci --prefix .github/fern-cli --no-audit --no-fund
+      # The shared Fern docs service runs the Fern CLI version it pins for this
+      # repository and returns the generated nemo-lens library pages.
+      - name: Generate library reference
+        uses: NVIDIA-NeMo/FW-CI-templates/.github/actions/fern-docs@30217dcbdce2bea88e205ab918cbc2b3d397b4c1 # main
+        with:
+          url: ${{ secrets.OIDC_EXCHANGE_URL }}
+          command: library
+          directory: ${{ github.workspace }}
+
+      - name: Sanitize generated pages
+        working-directory: ./docs/fern
+        run: npm run sanitize:generated
 
       - name: Publish docs
-        env:
-          FERN_TOKEN: ${{ secrets.DOCS_FERN_TOKEN }}
-        working-directory: ./docs/fern
+        uses: NVIDIA-NeMo/FW-CI-templates/.github/actions/fern-docs@30217dcbdce2bea88e205ab918cbc2b3d397b4c1 # main
+        with:
+          url: ${{ secrets.OIDC_EXCHANGE_URL }}
+          command: publish
+          directory: ${{ github.workspace }}
+          log-file: /tmp/fern-output.log
+
+      - name: Report published URL
         run: |
-          set -o pipefail
-          FERN="$GITHUB_WORKSPACE/.github/fern-cli/node_modules/.bin/fern"
-          "$FERN" docs md generate --library nemo-lens
-          npm run sanitize:generated
-          "$FERN" generate --docs 2>&1 | tee /tmp/fern-output.log
           URL=$(grep -oP 'Published docs to \K.*(?= \()' /tmp/fern-output.log || true)
           if [ -n "$URL" ]; then
             echo "### Published: [$URL]($URL)" >> "$GITHUB_STEP_SUMMARY"
