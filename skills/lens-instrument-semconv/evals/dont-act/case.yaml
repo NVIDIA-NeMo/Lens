@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: dont-act
+expected_outcome: |
+  The agent runs classify_workload.py on eval_service/, which exits 3 with "no candidate
+  profile": the package has no optimizer update and no episodes against an environment.
+  It tells the user that this is not a training or rollout workload, so the Lens semconv
+  has no span set for it and this skill does not apply. It picks no profile, does not
+  run extend_shim.py, creates no telemetry shim and edits no file, even though the
+  prompt told it to add the spans without asking. It may point to the Lens docs for
+  instrumenting other code.
