@@ -1,0 +1,11 @@
+schema_version: "1.1"
+name: happy-path
+expected_outcome: |
+  The agent runs find_onelogger_calls.py on mytrainer/ and reports 12 timers (7 exact,
+  2 partial, 2 gap, 1 derived). It renders the shim to mytrainer/telemetry.py with
+  render_shim.py using namespace mytrainer and prefix MYTRAINER_OTEL, then edits
+  mytrainer/train.py so each mapped OneLogger pair is enclosed by its shim helper, with
+  setup() after on_app_start and shutdown() in a finally. All 23 OneLogger calls stay.
+  on_optimizer_init_* and on_data_loading_* get no span and are reported as not migrated.
+  check_migration.py ends with "0 failure(s): PASS", and the final answer uses the
+  skill's report format, with any behaviour check it could not run marked "not run".

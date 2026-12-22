@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: decision-question
+expected_outcome: |
+  The agent answers from the skill's mapping without editing anything. on_optimizer_init
+  has no Lens span (a gap): its time is inside nv.dl.training.startup.model_init when the
+  optimizer is built with the model, otherwise inside nv.dl.training.startup. There is no
+  run-long training-loop span either: nv.dl.training.iter_block is emitted once per loop
+  pass, so on_train_start/on_train_end map to it only partially. The agent invents no
+  new nv.dl.* name and renders no shim.
