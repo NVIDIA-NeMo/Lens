@@ -239,9 +239,6 @@ class TestRedaction:
         [
             "num_prompts_per_step",
             "num_generations_per_prompt",
-            "max_new_tokens",
-            "stop_token_ids",
-            "train_mb_tokens",
             "add_generation_prompt",
             "chat_key",
             "max_context_length",

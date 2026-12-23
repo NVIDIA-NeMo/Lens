@@ -40,25 +40,17 @@ DEFAULT_MAX_VALUE_LENGTH = 512
 
 JOB_CONFIG_REDACT_KEYS: frozenset = frozenset(
     {
+        "secret",
+        "api",
+        "token",
         "password",
         "passwd",
-        "secret",
         "credential",
-        "apikey",
-        "api_key",
-        "access_key",
         "private_key",
-        "auth_token",
-        "access_token",
-        "api_token",
-        "hf_token",
-        "session_token",
-        "authorization",
+        "access_key",
+        "auth",
         "bearer",
     }
-)
-_BARE_SECRET_NAMES: frozenset = frozenset(
-    {"token", "key", "secret", "password", "credentials", "auth"}
 )
 
 _EMITTED = False
@@ -162,7 +154,7 @@ def _flatten_config(
     def walk(value: Any, prefix: str, depth: int) -> None:
         key = prefix.rstrip(".")
         leaf = key.rsplit(".", 1)[-1].lower()
-        if leaf in _BARE_SECRET_NAMES or any(w in leaf for w in redact_keys):
+        if leaf == "key" or any(w in leaf for w in redact_keys):
             out[key] = "[REDACTED]"
             return
         if isinstance(value, Mapping) and depth < 12:
