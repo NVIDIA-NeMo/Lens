@@ -60,6 +60,12 @@ def _reset_otel_globals() -> None:
 
     _handle_mod._INITIALIZED = False
 
+    # The job-config capture is once per process for the same reason, and a test
+    # that emits one would otherwise make every later test's capture a no-op.
+    import nemo.lens.job_config as _job_config_mod
+
+    _job_config_mod._EMITTED = False
+
 
 @pytest.fixture(autouse=True)
 def reset_otel_providers():

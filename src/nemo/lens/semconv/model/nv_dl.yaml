@@ -185,6 +185,34 @@ groups:
     annotations:
       constant: NV_DL_LAUNCH_NNODES_SPARE
 
+  # Job-config capture (nv.dl.job.config.*): the three below describe the
+  # capture itself and tag the one-shot `nv.dl.job.config` event. The config
+  # entries travel on that same event under the same `nv.dl.job.config.`
+  # prefix, keyed by their path in the caller's config, so they are runtime
+  # values rather than registry records and only these three are modeled.
+  - id: nv.dl.job.config.captured_count
+    type: int
+    stability: development
+    brief: How many config entries the event carries.
+    annotations:
+      constant: NV_DL_JOB_CONFIG_CAPTURED_COUNT
+  - id: nv.dl.job.config.dropped_count
+    type: int
+    stability: development
+    brief: How many config entries were left off the event by the attribute cap.
+    annotations:
+      constant: NV_DL_JOB_CONFIG_DROPPED_COUNT
+  - id: nv.dl.job.config.truncated
+    type: boolean
+    stability: development
+    brief: Whether the capture is incomplete, because entries were dropped or values shortened.
+    note: >-
+      A reader comparing two runs must be able to tell "this knob was absent"
+      from "this knob was cut", so an incomplete capture says so rather than
+      looking like a shorter config.
+    annotations:
+      constant: NV_DL_JOB_CONFIG_TRUNCATED
+
   # GPU sniff-test (nv.dl.resiliency.gpu_sniff.*): an on-GPU micro-benchmark run
   # at startup and on an interval; these attributes tag its per-run measurement
   # event, not a long-lived span. Parked under nv.dl.* (neutral) rather than
