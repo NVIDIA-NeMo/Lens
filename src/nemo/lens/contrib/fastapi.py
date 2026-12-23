@@ -17,8 +17,15 @@
 
 from __future__ import annotations
 
+from typing import Literal
 
-def instrument_fastapi(app, service_name: str = "nemo-gym") -> None:
+
+def instrument_fastapi(
+    app,
+    service_name: str = "nemo-gym",
+    *,
+    exclude_spans: list[Literal["receive", "send"]] | None = None,
+) -> None:
     """Apply OpenTelemetry auto-instrumentation to a FastAPI app.
 
     Requires ``opentelemetry-instrumentation-fastapi >= 0.40b0``.
@@ -26,6 +33,7 @@ def instrument_fastapi(app, service_name: str = "nemo-gym") -> None:
     Args:
         app: The FastAPI application instance.
         service_name: Service name for span naming.
+        exclude_spans: Optional ASGI span types to exclude (``"receive"``, ``"send"``).
     """
     try:
         from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
@@ -35,4 +43,4 @@ def instrument_fastapi(app, service_name: str = "nemo-gym") -> None:
             "Install with: pip install 'nemo-lens[fastapi]'"
         ) from exc
 
-    FastAPIInstrumentor.instrument_app(app)
+    FastAPIInstrumentor.instrument_app(app, exclude_spans=exclude_spans)

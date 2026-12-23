@@ -62,16 +62,17 @@ def test_fastapi_instrumentor_is_invoked(monkeypatch):
 
     class FastAPIInstrumentor:
         @staticmethod
-        def instrument_app(app):
-            calls.append(app)
+        def instrument_app(app, *, exclude_spans=None):
+            calls.append((app, exclude_spans))
 
     module.FastAPIInstrumentor = FastAPIInstrumentor
     monkeypatch.setitem(sys.modules, module.__name__, module)
 
     app = object()
     instrument_fastapi(app)
+    instrument_fastapi(app, exclude_spans=["receive", "send"])
 
-    assert calls == [app]
+    assert calls == [(app, None), (app, ["receive", "send"])]
 
 
 def test_fastapi_missing_dependency_raises_helpful_error(monkeypatch):
