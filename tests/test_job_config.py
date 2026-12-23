@@ -150,7 +150,6 @@ class TestFlattening:
         assert attributes[f"{PREFIX}weights"] == (1, 2)
 
     def test_mixed_sequences_are_indexed_rather_than_stringified(self, tracer_and_exporter):
-        """OTel rejects a heterogeneous sequence; indexing keeps each value typed."""
         tracer, exporter = tracer_and_exporter
         with tracer.start_as_current_span("job"):
             emit_job_config_event({"blend": [1, "math"]})
@@ -177,8 +176,6 @@ class TestFlattening:
         assert attributes[NV_DL_JOB_CONFIG_CAPTURED_COUNT] == 1
 
     def test_unsupported_values_travel_as_their_repr(self, tracer_and_exporter):
-        """A dtype or a Path answers a real question; dropping it answers none."""
-
         class Precision(Enum):
             BF16 = "bf16"
 
@@ -202,7 +199,6 @@ class TestFlattening:
         assert attributes[f"{PREFIX}name"] == "loop"
 
     def test_a_self_referential_sequence_terminates(self, tracer_and_exporter):
-        """The depth guard has to hold for lists too, not just mappings."""
         tracer, exporter = tracer_and_exporter
         loop: list = []
         loop.append(loop)
@@ -241,8 +237,6 @@ class TestRedaction:
     @pytest.mark.parametrize(
         "key",
         [
-            # Every one of these is a real NeMo-RL config key that the span
-            # attribute redact set hid: counts, limits and column names.
             "num_prompts_per_step",
             "num_generations_per_prompt",
             "max_new_tokens",
@@ -254,7 +248,6 @@ class TestRedaction:
         ],
     )
     def test_structural_config_names_are_not_mistaken_for_secrets(self, key, tracer_and_exporter):
-        """A capture full of `[REDACTED]` integers hides that nothing was hidden."""
         tracer, exporter = tracer_and_exporter
         with tracer.start_as_current_span("job"):
             emit_job_config_event({key: 32})
@@ -263,7 +256,6 @@ class TestRedaction:
         assert attributes[f"{PREFIX}{key}"] == 32
 
     def test_a_secret_block_is_hidden_before_it_is_descended_into(self, tracer_and_exporter):
-        """A `credentials:` block is the one place a config keeps several at once."""
         tracer, exporter = tracer_and_exporter
         with tracer.start_as_current_span("job"):
             emit_job_config_event(
@@ -303,7 +295,6 @@ class TestCaps:
         assert attributes[NV_DL_JOB_CONFIG_CAPTURED_COUNT] == 4
         assert attributes[NV_DL_JOB_CONFIG_DROPPED_COUNT] == 6
         assert attributes[NV_DL_JOB_CONFIG_TRUNCATED] is True
-        # Sorted, so every rank of one job keeps the same four.
         assert [key for key in attributes if key.startswith(f"{PREFIX}knob_")] == [
             f"{PREFIX}knob_{index:03d}" for index in range(4)
         ]
@@ -339,12 +330,6 @@ class TestCaps:
 
 class TestDefaultCapTracksTheSDK:
     def test_the_default_leaves_room_for_the_envelope_under_the_sdk_limit(self):
-        """The default is derived from an SDK limit, so it has to follow it.
-
-        Stated as 128 less the three envelope attributes. If the SDK ever moves
-        that limit, the default silently stops being the "fit under 128" value
-        the chunking design rests on.
-        """
         from opentelemetry.sdk.trace import SpanLimits
 
         assert SpanLimits().max_event_attributes == DEFAULT_MAX_ATTRIBUTES_PER_EVENT + 3
@@ -359,7 +344,6 @@ class TestDefaultCapTracksTheSDK:
         _span, attributes = only_event(exporter)
         assert attributes[NV_DL_JOB_CONFIG_CAPTURED_COUNT] == DEFAULT_MAX_ATTRIBUTES_PER_EVENT
         assert attributes[NV_DL_JOB_CONFIG_TRUNCATED] is False
-        # What the SDK actually kept, which is the claim the default encodes.
         assert len(attributes) == DEFAULT_MAX_ATTRIBUTES_PER_EVENT + 3
 
 
@@ -367,7 +351,6 @@ class TestMultiEventChunking:
     def test_large_config_is_split_across_multiple_events_under_the_sdk_limit(
         self, tracer_and_exporter
     ):
-        """A config exceeding 128 attributes is chunked across multiple events on the same span."""
         tracer, exporter = tracer_and_exporter
         total = 300
         config = {f"knob_{index:03d}": index for index in range(total)}
@@ -378,7 +361,6 @@ class TestMultiEventChunking:
         spans = exporter.get_finished_spans()
         assert len(spans) == 1
         events = spans[0].events
-        # 300 = 125 + 125 + 50 -> 3 chunk events
         assert len(events) == 3
 
         merged: dict = {}
@@ -415,12 +397,6 @@ class TestMultiEventChunking:
 
 class TestTelemetryDisabled:
     def test_nothing_is_recorded_and_no_config_is_walked(self):
-        """With no provider installed there is nothing to record onto.
-
-        The config must not even be flattened on this path: it is the branch
-        every process with telemetry off takes.
-        """
-
         class Exploding(dict):
             def items(self):
                 raise AssertionError("the config was walked with telemetry disabled")

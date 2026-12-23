@@ -34,13 +34,10 @@ from nemo.lens.semconv import (
 _LOGGER = logging.getLogger(__name__)
 
 JOB_CONFIG_EVENT_NAME = "nv.dl.job.config"
-# OTel's default 128-attribute-per-event limit minus the 3 envelope attributes.
 DEFAULT_MAX_ATTRIBUTES_PER_EVENT = 125
 DEFAULT_MAX_ATTRIBUTES = DEFAULT_MAX_ATTRIBUTES_PER_EVENT
 DEFAULT_MAX_VALUE_LENGTH = 512
 
-# Compound substrings matched against the last key segment (avoids redacting
-# structural config keys like num_prompts_per_step or max_new_tokens).
 JOB_CONFIG_REDACT_KEYS: frozenset = frozenset(
     {
         "password",
@@ -78,13 +75,7 @@ def emit_job_config_event(
     max_value_length: int = DEFAULT_MAX_VALUE_LENGTH,
     redact_keys: frozenset | None = None,
 ) -> bool:
-    """Record *config* once per process as chunked ``nv.dl.job.config`` span events.
-
-    Flattens nested mappings/sequences under ``nv.dl.job.config.``, redacts
-    secret-like keys, and splits entries across events of at most
-    *max_attributes_per_event* entries plus the 3 envelope attributes.
-    Returns ``True`` if recorded, ``False`` if already emitted or not recording.
-    """
+    """Record *config* once per process as chunked ``nv.dl.job.config`` span events."""
     global _EMITTED
 
     if max_attributes_per_event < 1:
