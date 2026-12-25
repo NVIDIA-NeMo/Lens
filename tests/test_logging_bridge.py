@@ -83,6 +83,45 @@ def bridged_logger():
     logger.handlers.clear()
 
 
+def test_setup_logging_bridge_exports_active_span_context(monkeypatch, bridged_logger):
+    """A real SDK handler must forward one record with the active span's IDs."""
+    from opentelemetry import _logs
+    from opentelemetry.sdk._logs import LoggerProvider
+    from opentelemetry.sdk._logs.export import SimpleLogRecordProcessor
+    from opentelemetry.sdk.trace import TracerProvider
+
+    try:
+        from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter
+    except ImportError:
+        from opentelemetry.sdk._logs.export import InMemoryLogExporter as InMemoryLogRecordExporter
+
+    exporter = InMemoryLogRecordExporter()
+    logger_provider = LoggerProvider(shutdown_on_exit=False)
+    tracer_provider = TracerProvider(shutdown_on_exit=False)
+    try:
+        logger_provider.add_log_record_processor(SimpleLogRecordProcessor(exporter))
+        # The global provider can only be set once. Keep this one local to the test.
+        monkeypatch.setattr(_logs, "get_logger_provider", lambda: logger_provider)
+        monkeypatch.setattr(bridged_logger, "propagate", False)
+        setup_logging_bridge(bridged_logger.name)
+
+        tracer = tracer_provider.get_tracer(__name__)
+        with tracer.start_as_current_span("test.step") as span:
+            bridged_logger.warning("step started")
+
+        records = exporter.get_finished_logs()
+        assert len(records) == 1
+        record = records[0].log_record
+        context = span.get_span_context()
+        assert context.is_valid
+        assert record.body == "step started"
+        assert record.trace_id == context.trace_id
+        assert record.span_id == context.span_id
+    finally:
+        tracer_provider.shutdown()
+        logger_provider.shutdown()
+
+
 def test_setup_logging_bridge_prefers_instrumentation_logging_handler(monkeypatch, bridged_logger):
     """Verify the bridge uses the instrumentation package's handler with code attributes."""
     provider = _FakeLoggerProvider()
