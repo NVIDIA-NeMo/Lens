@@ -69,7 +69,16 @@ def setup_logging_bridge(logger_name: str = "", level: int = logging.INFO) -> No
         if not isinstance(logger_provider, LoggerProvider):
             return
 
-        handler = _build_logging_handler(logger_provider)
+        try:
+            handler = _build_logging_handler(logger_provider)
+        except ImportError:
+            logging.getLogger(__name__).warning(
+                "No OpenTelemetry LoggingHandler is available. "
+                "Install or upgrade opentelemetry-instrumentation-logging "
+                "to enable the logging bridge."
+            )
+            return
+
         handler.setLevel(level)
         logging.getLogger(logger_name).addHandler(handler)
     except ImportError:

@@ -76,6 +76,7 @@ If you only require stdout logs for a local run, you do not need to install the 
 The `setup_logging_bridge` function fails gracefully in the following scenarios:
 
 - If the OTel logs SDK is not installed, the function is silently skipped by catching an `ImportError`.
+- If an SDK `LoggerProvider` is active but neither package provides `LoggingHandler`, the bridge logs a warning and leaves the logger unchanged. Install or upgrade `opentelemetry-instrumentation-logging` and run `setup_logging_bridge()` again.
 - If the provider setup fails, the function logs a debug message, and training continues.
 
 The bridge never breaks the application. A failed bridge results in a lack of bridged logs rather than an application crash.

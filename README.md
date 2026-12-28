@@ -22,6 +22,9 @@ pip install nemo-lens           # API only — no-op at runtime, no SDK overhead
 pip install 'nemo-lens[sdk]'    # adds SDK + OTLP exporters, required wherever telemetry is enabled
 ```
 
+If `setup_logging_bridge()` warns that no `LoggingHandler` is available, install
+or upgrade `opentelemetry-instrumentation-logging` in the same environment.
+
 ## Quickstart
 
 ```python
