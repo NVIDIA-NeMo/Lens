@@ -115,13 +115,29 @@ def test_setup_logging_bridge_falls_back_to_sdk_logging_handler(monkeypatch, bri
     assert handler.logger_provider is provider
 
 
-def test_setup_logging_bridge_skips_without_logging_handler(monkeypatch, bridged_logger):
-    """Verify the bridge adds nothing when no installed package provides a handler."""
+def test_setup_logging_bridge_warns_without_logging_handler(monkeypatch, bridged_logger, caplog):
+    """An active SDK without either handler should get one actionable warning."""
     _install_fake_logs(monkeypatch, _FakeLoggerProvider())
 
-    setup_logging_bridge(bridged_logger.name)
+    with caplog.at_level(logging.WARNING, logger="nemo.lens.logging_bridge"):
+        setup_logging_bridge(bridged_logger.name)
 
     assert bridged_logger.handlers == []
+    (warning,) = caplog.records
+    assert warning.levelno == logging.WARNING
+    assert "opentelemetry-instrumentation-logging" in warning.getMessage()
+
+
+def test_setup_logging_bridge_stays_quiet_without_sdk(monkeypatch, bridged_logger, caplog):
+    """The SDK is optional when the application only installs the API."""
+    _install_fake_logs(monkeypatch, _FakeLoggerProvider())
+    monkeypatch.setitem(sys.modules, "opentelemetry.sdk._logs", None)
+
+    with caplog.at_level(logging.WARNING, logger="nemo.lens.logging_bridge"):
+        setup_logging_bridge(bridged_logger.name)
+
+    assert bridged_logger.handlers == []
+    assert not caplog.records
 
 
 def test_setup_logging_bridge_skips_non_sdk_provider(monkeypatch, bridged_logger):
