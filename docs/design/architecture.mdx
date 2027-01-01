@@ -85,12 +85,14 @@ setup_telemetry(config, resource_attributes)
   ├─ if config.enabled:
   │     build_providers(config, resource_attributes, ...)
   │         ├─ imports SDK (primary SDK construction site)
-  │         ├─ builds Resource with auto-detected + passed attributes
+  │         ├─ checks the attachment policy for each enabled signal
+  │         ├─ reuses application providers, skipping their construction steps
+  │         ├─ builds Resource for new providers with detected + passed attributes
   │         ├─ resolves service.instance.id from the caller's nv.dl.rank, if given
   │         ├─ builds TracerProvider (SeedIndependentIdGenerator)
   │         ├─ builds MeterProvider (with PeriodicExportingMetricReader)
   │         ├─ builds LoggerProvider (if config.logs_enabled)
-  │         └─ sets W3C CompositePropagator
+  │         └─ sets W3C CompositePropagator when no host provider is in use
   │     set_span_group_spec(config.span_groups)
   │         └─ resolved against SpanRegistry; re-resolved on every
   │            later registration, so import order does not matter

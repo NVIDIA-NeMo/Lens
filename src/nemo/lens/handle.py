@@ -59,6 +59,7 @@ class TelemetryHandle:
         self._meter = meter
         self.is_exporting = is_exporting
         self._shutdown_done = False
+        self._owned_providers: tuple = ()
 
     @property
     def tracer(self) -> trace.Tracer:
@@ -69,24 +70,16 @@ class TelemetryHandle:
         return self._meter
 
     def shutdown(self, timeout_ms: int = 5000) -> None:
-        """Flush pending spans/metrics and shut down providers.
+        """Flush and shut down only the providers this handle created.
 
         Idempotent: callers may invoke this from more than one terminal path.
         """
         if self._shutdown_done:
             return
         self._shutdown_done = True
-        tracer_provider = trace.get_tracer_provider()
-        if hasattr(tracer_provider, "force_flush"):
-            tracer_provider.force_flush(timeout_millis=timeout_ms)
-        if hasattr(tracer_provider, "shutdown"):
-            tracer_provider.shutdown()
-
-        meter_provider = metrics.get_meter_provider()
-        if hasattr(meter_provider, "force_flush"):
-            meter_provider.force_flush(timeout_millis=timeout_ms)
-        if hasattr(meter_provider, "shutdown"):
-            meter_provider.shutdown()
+        for provider in self._owned_providers:
+            provider.force_flush(timeout_millis=timeout_ms)
+            provider.shutdown()
 
 
 def setup_telemetry(
@@ -103,7 +96,8 @@ def setup_telemetry(
 
     Logic:
     - If disabled: no-op providers, empty span groups.
-    - If enabled: real providers with exporters.
+    - If enabled: reuse each installed SDK provider by default. Lens builds
+      missing providers and leaves shutdown of existing ones to their owner.
 
     Lens has no notion of rank. A distributed caller that wants per-rank
     identity passes it as a resource attribute::
@@ -129,9 +123,9 @@ def setup_telemetry(
 
     Args:
         config: Telemetry configuration.
-        resource_attributes: Extra resource attributes.
-        span_exporter: Optional custom span exporter (bypasses config-based exporter).
-        metric_reader: Optional custom metric reader (bypasses config-based reader).
+        resource_attributes: Extra attributes for providers created by Lens.
+        span_exporter: Optional exporter for a new tracer provider.
+        metric_reader: Optional reader for a new meter provider.
 
     Returns:
         A TelemetryHandle with ``.tracer`` and ``.meter``.
@@ -150,18 +144,37 @@ def setup_telemetry(
     ensure_run_id(config)
 
     if config.enabled:
-        build_providers(
+        owned, exporting = build_providers(
             config,
             resource_attributes=resource_attributes,
             span_exporter=span_exporter,
             metric_reader=metric_reader,
         )
-        set_span_group_spec(config.span_groups)
+        # Gated helpers use the global tracer, independently of this handle.
+        # Keep them off when only the application wants to record traces.
+        if not config.traces_enabled and not isinstance(
+            trace.get_tracer_provider(), trace.ProxyTracerProvider
+        ):
+            set_enabled_span_groups(frozenset())
+        else:
+            set_span_group_spec(config.span_groups)
         _INITIALIZED = True
     else:
         build_noop_providers()
         set_enabled_span_groups(frozenset())
+        owned, exporting = (), False
 
-    tracer = trace.get_tracer(_INSTRUMENTATION_SCOPE)
-    meter = metrics.get_meter(_INSTRUMENTATION_SCOPE)
-    return TelemetryHandle(tracer=tracer, meter=meter, is_exporting=config.enabled)
+    # A disabled signal must stay silent even if the host is recording it.
+    tracer = (
+        trace.get_tracer(_INSTRUMENTATION_SCOPE)
+        if config.enabled and config.traces_enabled
+        else trace.NoOpTracer()
+    )
+    meter = (
+        metrics.get_meter(_INSTRUMENTATION_SCOPE)
+        if config.enabled and config.metrics_enabled
+        else metrics.NoOpMeter(_INSTRUMENTATION_SCOPE)
+    )
+    handle = TelemetryHandle(tracer=tracer, meter=meter, is_exporting=exporting)
+    handle._owned_providers = owned
+    return handle

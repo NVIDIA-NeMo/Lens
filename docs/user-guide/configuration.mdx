@@ -48,11 +48,42 @@ A `NemoLensConfig` object contains fields divided into several functional catego
 |---|---|---|
 | `enabled` | `False` | Master toggle. Must be `True` to activate any telemetry. |
 | `service_name` | `"nemo"` | OTLP service name. Overridden by `OTEL_SERVICE_NAME`. |
+| `attach` | `"auto"` | Controls reuse of existing OpenTelemetry SDK providers. |
+
+### Provider Ownership
+
+An application can install its OpenTelemetry SDK providers before a library
+calls `setup_telemetry`. Lens checks traces, metrics and logs independently.
+Use `NemoLensConfig(attach=...)` or `NEMO_LENS_ATTACH` to select a policy.
+
+- `auto` reuses each installed SDK provider and builds missing providers for
+  enabled signals. An explicitly installed no-op stays silent.
+- `require` raises `RuntimeError` if any enabled signal lacks an SDK provider.
+  For a metrics-only application, use
+  `NemoLensConfig(enabled=True, traces_enabled=False, attach="require")`.
+- `never` requests Lens-owned providers. If the application has already
+  registered an SDK provider for an enabled signal, setup raises `RuntimeError`
+  before installing anything. OpenTelemetry permits only one registration.
+
+The application controls sampling, trace IDs, propagation and the lifetime of
+its providers. Lens still resolves the span-group spec and adds support for
+scoped span attributes. It leaves open application spans alone. End those
+spans and shut down the application's providers after all libraries finish
+recording. If the application stops a provider earlier, Lens cannot restart it.
+
+With a host tracer installed, `traces_enabled=False` keeps the handle's tracer
+and group-gated helpers silent. Direct calls to `get_tracer(name)` and an
+ungated `span_cm(name)` still use the global tracer.
+
+An installed provider keeps its original resource. Supply the service name,
+run ID and rank when creating that provider. Lens cannot add these attributes
+later or register additional metric readers. `span_exporter`, `metric_reader`
+and `resource_attributes` apply only to providers that Lens creates.
 
 ### Restricting Which Processes Export
 
-NeMo Lens has no rank-based export filtering and no notion of a rank. Every
-process that calls `setup_telemetry` with `enabled=True` exports.
+NeMo Lens has no rank-based export filtering. When reusing an application
+provider, its configuration determines which records reach the backend.
 
 To keep most ranks quiet in a large job, decide it in the caller:
 
@@ -115,6 +146,7 @@ Most configuration fields have a corresponding `&lt;PREFIX&gt;_&lt;KEY&gt;` env 
 | Variable | Field |
 |---|---|
 | `NEMO_LENS_ENABLED` | `enabled` |
+| `NEMO_LENS_ATTACH` | `attach` |
 | `NEMO_LENS_TRACES_ENABLED` | `traces_enabled` |
 | `NEMO_LENS_METRICS_ENABLED` | `metrics_enabled` |
 | `NEMO_LENS_LOGS_ENABLED` | `logs_enabled` |
@@ -169,8 +201,10 @@ setup_telemetry(
 Returns a `TelemetryHandle` exposing:
 
 - `.tracer` and `.meter`: read-only properties holding the OTel tracer and meter (no-op objects when telemetry is disabled).
-- `.is_exporting`: a `bool` indicating whether real exporting providers were built. Now equivalent to `config.enabled`.
-- `.shutdown(timeout_ms=5000)`: force-flushes and shuts down both the tracer and meter providers.
+- `.is_exporting` indicates whether at least one enabled signal has a standard
+  SDK exporter or metric reader at setup. Detection is best effort for
+  application providers. Custom processors can be invisible to Lens.
+- `.shutdown(timeout_ms=5000)` flushes and shuts down only providers Lens created.
 
 <Info>
 Call `setup_telemetry` once per process. A second call with `config.enabled=True` raises `RuntimeError`. See [Double-Init Guard](../design/double-init-guard.mdx) for rationale.

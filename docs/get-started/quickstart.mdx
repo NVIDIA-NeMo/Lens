@@ -60,7 +60,9 @@ finally:
     handle.shutdown()
 ```
 
-`handle.shutdown()` flushes pending spans and metrics, then shuts down the providers. Do not call `force_flush()` on the global providers manually; the handle encapsulates this correctly.
+`handle.shutdown()` flushes and shuts down the providers Lens created.
+If your application installed providers before calling `setup_telemetry`,
+it remains responsible for [shutting them down](../user-guide/configuration.mdx#provider-ownership).
 
 ## Complete Example
 

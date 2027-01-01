@@ -327,35 +327,9 @@ def _select_id_generator(config: NemoLensConfig):
     return SeedIndependentIdGenerator()
 
 
-def build_providers(
-    config: NemoLensConfig,
-    resource_attributes: dict | None = None,
-    span_exporter=None,
-    metric_reader=None,
-) -> None:
-    """Initialise TracerProvider, MeterProvider, and optionally LoggerProvider.
+def _build_resource(config: NemoLensConfig, resource_attributes: dict | None):
+    from opentelemetry.sdk.resources import OTELResourceDetector, Resource
 
-    Imports the OTel SDK. Raises ImportError if not installed.
-
-    Args:
-        config: Telemetry configuration.
-        resource_attributes: Extra resource attributes to merge. A distributed
-            caller supplies its own identity here (``nv.dl.rank``,
-            ``nv.dl.world_size``); lens does not derive them.
-        span_exporter: Optional custom span exporter (bypasses config-based exporter).
-        metric_reader: Optional custom metric reader (bypasses config-based reader).
-    """
-    try:
-        from opentelemetry.sdk.resources import OTELResourceDetector, Resource
-    except ImportError as exc:
-        raise ImportError(
-            "OpenTelemetry SDK is required for telemetry export but is not installed. "
-            "Install with: pip install 'nemo-lens[sdk]'"
-        ) from exc
-
-    # ------------------------------------------------------------------
-    # Resource
-    # ------------------------------------------------------------------
     from nemo.lens.package_info import __version__
     from nemo.lens.semconv.resources import normalize_resource_attributes
 
@@ -422,21 +396,122 @@ def build_providers(
     if rank is None:
         _warn_no_rank(resolved, explicit_identity=explicit_identity)
 
-    resource = Resource.create(attrs)
+    return Resource.create(attrs)
 
+
+def _host_exports(tracer, meter, logger) -> bool:
+    """Best-effort snapshot of standard SDK exporters and readers at setup.
+
+    The SDK exposes no public enumeration API. Keep all inspection here and
+    treat unrecognized layouts and custom processors conservatively. A Lens
+    attribute processor by itself must never count as a span exporter.
+    """
+    if tracer is not None:
+        from opentelemetry.sdk.trace.export import BatchSpanProcessor, SimpleSpanProcessor
+
+        active = getattr(tracer, "_active_span_processor", None)
+        processors = getattr(active, "_span_processors", ())
+        if any(isinstance(p, (BatchSpanProcessor, SimpleSpanProcessor)) for p in processors):
+            return True
+    # Newer SDKs keep readers on the provider, older ones on its config.
+    if getattr(meter, "_metric_readers", ()) or getattr(
+        getattr(meter, "_sdk_config", None), "metric_readers", ()
+    ):
+        return True
+    if logger is not None:
+        from opentelemetry.sdk._logs.export import BatchLogRecordProcessor, SimpleLogRecordProcessor
+
+        active = getattr(logger, "_multi_log_record_processor", None)
+        processors = getattr(active, "_log_record_processors", ())
+        return any(
+            isinstance(p, (BatchLogRecordProcessor, SimpleLogRecordProcessor)) for p in processors
+        )
+    return False
+
+
+def _host_provider(provider, sdk_type, noop_type, attach):
+    """Check the requested policy before creating or modifying any providers."""
+    if isinstance(provider, sdk_type):
+        if attach == "never":
+            raise RuntimeError(
+                f"attach='never' but an SDK {sdk_type.__name__} is already installed"
+            )
+        return provider
+    if attach == "require":
+        raise RuntimeError(f"attach='require' needs an installed SDK {sdk_type.__name__}")
+    # An explicitly registered no-op consumes OTel's one installation slot.
+    # Respect it without counting it as an SDK provider or creating a replacement.
+    return provider if isinstance(provider, noop_type) else None
+
+
+def build_providers(
+    config: NemoLensConfig,
+    resource_attributes: dict | None = None,
+    span_exporter=None,
+    metric_reader=None,
+) -> tuple[tuple, bool]:
+    """Set up enabled signals and return (providers owned by Lens, is_exporting).
+
+    Imports the OTel SDK. Raises ImportError if not installed.
+
+    Args:
+        config: Telemetry configuration.
+        resource_attributes: Extra resource attributes to merge. A distributed
+            caller supplies its own identity here (``nv.dl.rank``,
+            ``nv.dl.world_size``); lens does not derive them.
+        span_exporter: Optional exporter for a new tracer provider.
+        metric_reader: Optional reader for a new meter provider.
+    """
+    if config.attach not in ("auto", "never", "require"):
+        raise ValueError(
+            f"Unknown attach mode: {config.attach!r}. Expected auto, never or require."
+        )
+    try:
+        from opentelemetry import metrics, trace
+        from opentelemetry.sdk.metrics import MeterProvider
+        from opentelemetry.sdk.trace import TracerProvider
+    except ImportError as exc:
+        raise ImportError(
+            "OpenTelemetry SDK is required for telemetry export but is not installed. "
+            "Install with: pip install 'nemo-lens[sdk]'"
+        ) from exc
+
+    installed_tracer = trace.get_tracer_provider()
+    installed_meter = metrics.get_meter_provider()
+    host_tracer = host_meter = host_logger = None
+    if config.traces_enabled:
+        host_tracer = _host_provider(
+            installed_tracer, TracerProvider, trace.NoOpTracerProvider, config.attach
+        )
+    if config.metrics_enabled:
+        host_meter = _host_provider(
+            installed_meter, MeterProvider, metrics.NoOpMeterProvider, config.attach
+        )
+    if config.logs_enabled:
+        from opentelemetry._logs import NoOpLoggerProvider, get_logger_provider
+        from opentelemetry.sdk._logs import LoggerProvider
+
+        host_logger = _host_provider(
+            get_logger_provider(), LoggerProvider, NoOpLoggerProvider, config.attach
+        )
+
+    build_traces = config.traces_enabled and host_tracer is None
+    build_metrics = config.metrics_enabled and host_meter is None
+    build_logs = config.logs_enabled and host_logger is None
+    if build_traces or build_metrics or build_logs:
+        resource = _build_resource(config, resource_attributes)
+
+    owned = []
     # ------------------------------------------------------------------
     # Traces
     # ------------------------------------------------------------------
-    if config.traces_enabled:
-        from opentelemetry import trace
-        from opentelemetry.sdk.trace import TracerProvider
+    if build_traces:
         from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
         _span_exporter = span_exporter or _build_span_exporter(config)
 
-        # Seed-independent IDs cover EVERY setup_telemetry caller -- trainer, ckpt worker, nvrx --
-        # since they all build their TracerProvider here (the worker/nvrx set telemetry up in their
-        # own process via from_env, so a caller-side patch would miss them; fixing it here does not).
+        # Apply seed-independent IDs to every tracer provider Lens builds. A host
+        # provider keeps its own ID generator and sampling configuration.
         # When ENABLE_SINGLE_TRACEID is set, this instead derives one deterministic trace ID from the
         # job identity so all ranks/processes share a single trace (span IDs still per-process random).
         tracer_provider = TracerProvider(
@@ -449,14 +524,12 @@ def build_providers(
         tracer_provider.add_span_processor(_OpenSpanCloser())
         tracer_provider.add_span_processor(BatchSpanProcessor(_span_exporter))
         trace.set_tracer_provider(tracer_provider)
+        owned.append(tracer_provider)
 
     # ------------------------------------------------------------------
     # Metrics
     # ------------------------------------------------------------------
-    if config.metrics_enabled:
-        from opentelemetry import metrics
-        from opentelemetry.sdk.metrics import MeterProvider
-
+    if build_metrics:
         if metric_reader is not None:
             _reader = metric_reader
         else:
@@ -469,17 +542,30 @@ def build_providers(
             )
         meter_provider = MeterProvider(resource=resource, metric_readers=[_reader])
         metrics.set_meter_provider(meter_provider)
+        owned.append(meter_provider)
 
     # ------------------------------------------------------------------
     # Logs (optional)
     # ------------------------------------------------------------------
-    if config.logs_enabled:
-        _setup_log_provider(config, resource)
+    if build_logs:
+        logger_provider = _setup_log_provider(config, resource)
+        if logger_provider is not None:
+            owned.append(logger_provider)
 
-    # ------------------------------------------------------------------
-    # Propagator (W3C TraceContext + Baggage)
-    # ------------------------------------------------------------------
-    _set_propagator()
+    if isinstance(host_tracer, TracerProvider):
+        # A closer must precede all exporters. Attaching one here would also
+        # track and force-close unrelated application spans.
+        host_tracer.add_span_processor(_ScopedSpanAttributes())
+
+    # A host can use its own propagator even if Lens only records metrics.
+    if not (
+        isinstance(installed_tracer, TracerProvider)
+        or isinstance(installed_meter, MeterProvider)
+        or host_logger is not None
+    ):
+        _set_propagator()
+
+    return tuple(owned), bool(owned) or _host_exports(host_tracer, host_meter, host_logger)
 
 
 def _warn_no_rank(attrs, *, explicit_identity: bool) -> None:
@@ -547,10 +633,13 @@ def build_noop_providers() -> None:
     """Register no-op providers for non-exporting ranks or disabled telemetry."""
     from opentelemetry import metrics, trace
     from opentelemetry.metrics import NoOpMeterProvider
-    from opentelemetry.trace import NoOpTracerProvider
+    from opentelemetry.metrics._internal import _ProxyMeterProvider
+    from opentelemetry.trace import NoOpTracerProvider, ProxyTracerProvider
 
-    trace.set_tracer_provider(NoOpTracerProvider())
-    metrics.set_meter_provider(NoOpMeterProvider())
+    if isinstance(trace.get_tracer_provider(), ProxyTracerProvider):
+        trace.set_tracer_provider(NoOpTracerProvider())
+    if isinstance(metrics.get_meter_provider(), _ProxyMeterProvider):
+        metrics.set_meter_provider(NoOpMeterProvider())
 
 
 def _build_span_emitter_provider(service_name: str, span_exporter=None):
@@ -761,7 +850,7 @@ def _set_propagator() -> None:
     )
 
 
-def _setup_log_provider(config: NemoLensConfig, resource) -> None:
+def _setup_log_provider(config: NemoLensConfig, resource):
     """Set up the OTel LoggerProvider for log bridging."""
     try:
         from opentelemetry._logs import set_logger_provider
@@ -773,5 +862,6 @@ def _setup_log_provider(config: NemoLensConfig, resource) -> None:
         logger_provider = LoggerProvider(resource=resource)
         logger_provider.add_log_record_processor(BatchLogRecordProcessor(exporter))
         set_logger_provider(logger_provider)
+        return logger_provider
     except ImportError:
-        pass
+        return None
