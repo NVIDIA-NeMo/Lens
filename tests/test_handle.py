@@ -96,10 +96,8 @@ class TestSetupTelemetryEnabled:
     def test_rank_identity_travels_as_a_resource_attribute(self):
         """The replacement for the two removed positional parameters.
 
-        Asserts on the built Resource, not on ``is_exporting``: the latter is just
-        ``config.enabled`` and would stay green if the parameter were dropped on
-        the floor between ``setup_telemetry`` and ``build_providers``, which is the
-        whole seam this replaces.
+        Checking the built Resource catches a dropped parameter even when
+        the handle still reports ``is_exporting``.
         """
         from opentelemetry import trace
 
@@ -205,6 +203,200 @@ class TestSetupTelemetrySpanGroups:
         assert is_span_group_enabled("step") is False
 
 
+class TestHostProviders:
+    def test_reuse_host_and_leave_it_running(self, demo_groups, caplog):
+        from opentelemetry import metrics, propagate, trace
+        from opentelemetry.sdk.metrics import MeterProvider
+        from opentelemetry.sdk.metrics.export import InMemoryMetricReader
+        from opentelemetry.sdk.trace import TracerProvider
+        from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+        from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+        from nemo.lens import span_attributes
+
+        spans = InMemorySpanExporter()
+        tracer_provider = TracerProvider()
+        tracer_provider.add_span_processor(SimpleSpanProcessor(spans))
+        trace.set_tracer_provider(tracer_provider)
+        reader = InMemoryMetricReader()
+        meter_provider = MeterProvider(metric_readers=[reader])
+        metrics.set_meter_provider(meter_provider)
+        propagator = propagate.get_global_textmap()
+        cfg = NemoLensConfig(enabled=True, exporter="console", run_id="lens")
+        handle = setup_telemetry(cfg, resource_attributes={"custom.attribute": "lens"})
+        assert "Overriding" not in caplog.text
+        assert propagate.get_global_textmap() is propagator
+        assert handle.is_exporting
+        assert is_span_group_enabled("job")
+        with pytest.raises(RuntimeError, match="already been initialised"):
+            setup_telemetry(cfg)
+
+        with span_attributes({"test.key": "scoped"}), handle.tracer.start_as_current_span("lens"):
+            pass
+        (span,) = spans.get_finished_spans()
+        assert span.attributes["test.key"] == "scoped"
+        assert "nemo.run.id" not in span.resource.attributes
+        handle.meter.create_counter("from_lens").add(1)
+        (data,) = reader.get_metrics_data().resource_metrics
+        assert "custom.attribute" not in data.resource.attributes
+        assert data.scope_metrics[0].metrics[0].name == "from_lens"
+
+        # Host instrumentation and live spans must outlast Lens.
+        live = tracer_provider.get_tracer("host").start_span("host")
+        handle.shutdown()
+        assert live.is_recording()
+        live.end()
+        assert [s.name for s in spans.get_finished_spans()] == ["lens", "host"]
+        meter_provider.get_meter("host").create_counter("after_shutdown").add(1)
+        assert reader.get_metrics_data() is not None
+        tracer_provider.shutdown()
+        meter_provider.shutdown()
+
+    def test_only_missing_signal_is_built(self, monkeypatch):
+        from opentelemetry import metrics, trace
+        from opentelemetry.sdk.metrics import MeterProvider
+
+        host = MeterProvider()
+        metrics.set_meter_provider(host)
+        monkeypatch.setattr(host, "shutdown", lambda: pytest.fail("shut down host"))
+        handle = setup_telemetry(NemoLensConfig(enabled=True, exporter="console"))
+        assert metrics.get_meter_provider() is host
+        assert handle.is_exporting
+        calls = []
+        monkeypatch.setattr(trace.get_tracer_provider(), "shutdown", lambda: calls.append("trace"))
+        handle.shutdown()
+        assert calls == ["trace"]
+
+    def test_host_reader_without_traces(self):
+        from opentelemetry import metrics, trace
+        from opentelemetry.sdk.metrics import MeterProvider
+        from opentelemetry.sdk.metrics.export import InMemoryMetricReader
+        from opentelemetry.sdk.trace import TracerProvider
+
+        trace.set_tracer_provider(TracerProvider())
+        metrics.set_meter_provider(MeterProvider(metric_readers=[InMemoryMetricReader()]))
+        cfg = NemoLensConfig(enabled=True, traces_enabled=False, attach="require")
+        handle = setup_telemetry(cfg)
+        assert handle.is_exporting
+        assert not handle.tracer.start_span("disabled").is_recording()
+
+    def test_host_tracer_with_only_lens_metrics(self, demo_groups, monkeypatch):
+        from opentelemetry import propagate, trace
+        from opentelemetry.sdk.metrics.export import InMemoryMetricReader
+        from opentelemetry.sdk.trace import TracerProvider
+        from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+        from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+        from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
+
+        from nemo.lens import managed_span
+
+        exporter = InMemorySpanExporter()
+        host = TracerProvider()
+        host.add_span_processor(SimpleSpanProcessor(exporter))
+        trace.set_tracer_provider(host)
+        propagator = TraceContextTextMapPropagator()
+        monkeypatch.setattr(propagate, "_HTTP_TEXT_FORMAT", propagator)
+        cfg = NemoLensConfig(enabled=True, traces_enabled=False)
+        handle = setup_telemetry(cfg, metric_reader=InMemoryMetricReader())
+        assert propagate.get_global_textmap() is propagator
+        SpanRegistry.register("late", {"late"}, {"default": {"late"}})
+        for group in ("job", "late"):
+            with managed_span(group, "disabled") as span:
+                assert span is None
+        assert not exporter.get_finished_spans()
+        handle.shutdown()
+        host.shutdown()
+
+    def test_explicit_noops_are_not_sdk_providers(self, caplog):
+        from opentelemetry import metrics, trace
+
+        trace.set_tracer_provider(trace.NoOpTracerProvider())
+        metrics.set_meter_provider(metrics.NoOpMeterProvider())
+        with pytest.raises(RuntimeError, match="require"):
+            setup_telemetry(NemoLensConfig(enabled=True, attach="require"))
+        handle = setup_telemetry(NemoLensConfig(enabled=True))
+        assert not handle.is_exporting
+        assert "Overriding" not in caplog.text
+
+    def test_empty_host_providers_do_not_export(self):
+        from opentelemetry import metrics, trace
+        from opentelemetry.sdk.metrics import MeterProvider
+        from opentelemetry.sdk.trace import TracerProvider
+
+        trace.set_tracer_provider(TracerProvider())
+        metrics.set_meter_provider(MeterProvider())
+        handle = setup_telemetry(NemoLensConfig(enabled=True, attach="require"))
+        assert not handle.is_exporting
+
+    def test_disabled_does_not_use_or_stop_host(self, caplog):
+        from opentelemetry import metrics, trace
+        from opentelemetry.sdk.metrics import MeterProvider
+        from opentelemetry.sdk.metrics.export import InMemoryMetricReader
+        from opentelemetry.sdk.trace import TracerProvider
+
+        trace.set_tracer_provider(TracerProvider())
+        reader = InMemoryMetricReader()
+        metrics.set_meter_provider(MeterProvider(metric_readers=[reader]))
+        handle = setup_telemetry(NemoLensConfig(enabled=False))
+        assert "Overriding" not in caplog.text
+        assert not handle.tracer.start_span("disabled").is_recording()
+        handle.meter.create_counter("disabled").add(1)
+        assert reader.get_metrics_data() is None
+        handle.shutdown()
+        metrics.get_meter("host").create_counter("active").add(1)
+        assert reader.get_metrics_data() is not None
+
+    @pytest.mark.parametrize("host", [False, True])
+    def test_log_provider_ownership(self, host, caplog, monkeypatch):
+        from opentelemetry import _logs
+        from opentelemetry.sdk._logs import LoggerProvider
+        from opentelemetry.sdk._logs.export import SimpleLogRecordProcessor
+
+        from nemo.lens.providers import _build_log_exporter
+
+        cfg = NemoLensConfig(
+            enabled=True,
+            traces_enabled=False,
+            metrics_enabled=False,
+            logs_enabled=True,
+            exporter="console",
+        )
+        if host:
+            provider = LoggerProvider()
+            provider.add_log_record_processor(SimpleLogRecordProcessor(_build_log_exporter(cfg)))
+            _logs.set_logger_provider(provider)
+        handle = setup_telemetry(cfg)
+        assert "Overriding" not in caplog.text
+        assert handle.is_exporting
+        calls = []
+        monkeypatch.setattr(_logs.get_logger_provider(), "shutdown", lambda: calls.append("logs"))
+        handle.shutdown()
+        assert calls == ([] if host else ["logs"])
+
+    def test_require_checks_before_installing_anything(self):
+        from opentelemetry import trace
+
+        cfg = NemoLensConfig(enabled=True, attach="require")
+        original = trace.get_tracer_provider()
+        with pytest.raises(RuntimeError, match="require"):
+            setup_telemetry(cfg)
+        assert trace.get_tracer_provider() is original
+
+    def test_never_checks_all_signals_before_installing_anything(self):
+        from opentelemetry import metrics, trace
+        from opentelemetry.sdk.metrics import MeterProvider
+
+        metrics.set_meter_provider(MeterProvider())
+        original = trace.get_tracer_provider()
+        with pytest.raises(RuntimeError, match="never"):
+            setup_telemetry(NemoLensConfig(enabled=True, attach="never"))
+        assert trace.get_tracer_provider() is original
+
+    def test_invalid_attach(self):
+        with pytest.raises(ValueError, match="attach"):
+            setup_telemetry(NemoLensConfig(enabled=True, attach="typo"))
+
+
 class TestDoubleInitGuard:
     def test_double_init_raises(self):
         cfg = NemoLensConfig(enabled=True, exporter="console")
@@ -243,21 +435,22 @@ class TestTelemetryHandleShutdown:
 
         calls = []
 
-        class _RecordingProvider:
-            def __init__(self, label):
-                self._label = label
+        def record(provider, label):
+            for method in ("force_flush", "shutdown"):
+                original = getattr(provider, method)
 
-            def force_flush(self, timeout_millis=None):
-                calls.append(f"{self._label}.force_flush")
-                return True
+                def wrapped(*args, fn=original, name=method, **kwargs):
+                    calls.append(f"{label}.{name}")
+                    return fn(*args, **kwargs)
 
-            def shutdown(self):
-                calls.append(f"{self._label}.shutdown")
+                monkeypatch.setattr(provider, method, wrapped)
 
-        cfg = NemoLensConfig(enabled=False)
-        handle = setup_telemetry(cfg)
-        monkeypatch.setattr(trace, "get_tracer_provider", lambda: _RecordingProvider("tracer"))
-        monkeypatch.setattr(metrics, "get_meter_provider", lambda: _RecordingProvider("meter"))
+        handle = setup_telemetry(NemoLensConfig(enabled=True, exporter="console"))
+        record(trace.get_tracer_provider(), "tracer")
+        record(metrics.get_meter_provider(), "meter")
+        # Looking up globals again here could shut down someone else's provider.
+        monkeypatch.setattr(trace, "get_tracer_provider", lambda: pytest.fail("global lookup"))
+        monkeypatch.setattr(metrics, "get_meter_provider", lambda: pytest.fail("global lookup"))
 
         handle.shutdown(timeout_ms=100)
         assert calls == [

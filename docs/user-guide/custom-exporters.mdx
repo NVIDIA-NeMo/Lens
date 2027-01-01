@@ -103,11 +103,12 @@ from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
 handle = setup_telemetry(config)
 provider = trace.get_tracer_provider()
-provider.add_span_processor(BatchSpanProcessor(MyArchiveExporter()))
+if config.enabled and config.traces_enabled and hasattr(provider, "add_span_processor"):
+    provider.add_span_processor(BatchSpanProcessor(MyArchiveExporter()))
 ```
 
 <Note>
-This approach only works when telemetry is enabled and traces are on, which is what `handle.is_exporting` reports. When telemetry is disabled, `setup_telemetry` installs a `NoOpTracerProvider`, so `trace.get_tracer_provider()` returns a no-op provider that has no `add_span_processor` method, and this call raises an `AttributeError`. Guard this call with `if handle.is_exporting:`:
+Always check that traces are enabled and the provider supports `add_span_processor`. The `handle.is_exporting` flag can also be true for metrics alone. When the application supplies the provider, configure its processors in the application.
 
 </Note>
 

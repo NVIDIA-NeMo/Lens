@@ -52,6 +52,12 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317
 NEMO_LENS_SPAN_GROUPS=per_step   # whichever groups your library put in its 'per_step' preset
 ```
 
+If your application already installed OpenTelemetry SDK providers,
+`setup_telemetry` reuses them per signal. The application keeps its resources,
+exporters and metric readers, and remains responsible for shutdown.
+Set `NEMO_LENS_ATTACH=require` to require providers for all enabled signals.
+See [provider ownership](docs/user-guide/configuration.mdx#provider-ownership).
+
 ## Three instrumentation primitives
 
 | Primitive | Use when |
@@ -70,8 +76,8 @@ SpanRegistry.register('mylib', groups={'step'}, presets={'per_step': {'step'}})
 
 ## Distributed training
 
-Lens has no notion of a rank. Every process where `enabled` is true exports, and
-the caller passes its own position as resource attributes. Deciding which ranks
+Lens has no notion of a rank. Pass the position of each process as resource
+attributes when creating its providers. Deciding which ranks
 report is yours to make — enabling everywhere multiplies span volume by the world
 size:
 

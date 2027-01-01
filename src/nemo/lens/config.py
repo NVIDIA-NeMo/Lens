@@ -69,6 +69,10 @@ class NemoLensConfig:
     #: default; toggled by the standalone ``ENABLE_SINGLE_TRACEID`` env var.
     single_trace_id: bool = False
 
+    #: Reuse installed SDK providers ("auto"), insist on application providers
+    #: ("require"), or insist on Lens ownership ("never").
+    attach: str = "auto"
+
     @property
     def resolved_span_groups(self) -> frozenset:
         """Resolve :attr:`span_groups` against the current registry contents.
@@ -150,5 +154,6 @@ class NemoLensConfig:
             user=_env("USER_ID", ""),
             wandb_entity=os.environ.get("WANDB_ENTITY", ""),
             wandb_project=os.environ.get("WANDB_PROJECT", ""),
+            attach=_env("ATTACH", "auto").lower(),
             single_trace_id=_standalone_bool("ENABLE_SINGLE_TRACEID", False),
         )

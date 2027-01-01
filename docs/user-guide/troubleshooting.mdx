@@ -40,9 +40,9 @@ From the training host, verify reachability with `curl -v $OTEL_EXPORTER_OTLP_EN
 
 ### Is Telemetry Enabled on This Rank?
 
-NeMo Lens exports from every process where `config.enabled` is true; it does not
-elect an exporting rank. If your launcher sets `enabled` per rank, a quiet rank
-is simply one where it came out false.
+NeMo Lens does not elect an exporting rank. Check the value of `config.enabled`
+on each rank. If the application [installed its own providers](./configuration.mdx#provider-ownership),
+check that each has an exporter or metric reader.
 
 ```python
 handle = setup_telemetry(config)

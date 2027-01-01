@@ -66,6 +66,8 @@ class TestNemoLensConfigFromEnv:
     def _clear_env(self, monkeypatch):
         for key in (
             "NEMO_LENS_ENABLED",
+            "NEMO_LENS_ATTACH",
+            "APP_ATTACH",
             "NEMO_LENS_TRACES_ENABLED",
             "NEMO_LENS_METRICS_ENABLED",
             "NEMO_LENS_LOGS_ENABLED",
@@ -80,6 +82,14 @@ class TestNemoLensConfigFromEnv:
         cfg = NemoLensConfig.from_env()
         assert cfg.enabled is False
         assert cfg.service_name == "nemo"
+
+    def test_attach_mode_uses_prefix_and_fallback(self, monkeypatch):
+        self._clear_env(monkeypatch)
+        assert NemoLensConfig.from_env().attach == "auto"
+        monkeypatch.setenv("NEMO_LENS_ATTACH", "require")
+        assert NemoLensConfig.from_env("APP", "NEMO_LENS").attach == "require"
+        monkeypatch.setenv("APP_ATTACH", "NEVER")
+        assert NemoLensConfig.from_env("APP", "NEMO_LENS").attach == "never"
 
     def test_enabled_set_by_env_var(self, monkeypatch):
         self._clear_env(monkeypatch)

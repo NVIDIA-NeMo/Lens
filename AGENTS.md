@@ -232,7 +232,8 @@ training metrics like `megatron.training.loss` live in the consumer, not here.
 
 `setup_telemetry(config, resource_attributes=..., ...)` takes no `rank` or
 `world_size`, and there is no export-strategy registry. Every process where
-`config.enabled` is true exports; `handle.is_exporting` is just `config.enabled`.
+`config.enabled` is true can record. With application providers,
+`handle.is_exporting` depends on their readers and exporters at setup.
 
 A distributed caller supplies its own position as resource attributes using the
 `NV_DL_RANK` / `NV_DL_WORLD_SIZE` constants from `semconv.py`, and decides which
@@ -272,6 +273,7 @@ Consumers pass their own prefix (e.g. `MEGATRON_OTEL`) and fall back to
 | Key | Field | Default |
 |---|---|---|
 | `ENABLED` | `enabled` | `false` — telemetry is opt-in |
+| `ATTACH` | `attach` | `auto` — reuse installed SDK providers |
 | `SPAN_GROUPS` | `span_groups` | `default` |
 | `EXPORTER` | `exporter` | `otlp` (or `console`) |
 | `TRACES_ENABLED` / `METRICS_ENABLED` | | `true` |

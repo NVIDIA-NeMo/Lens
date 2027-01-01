@@ -21,6 +21,11 @@ import pytest
 from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
 from opentelemetry.util._once import Once
 
+try:
+    import opentelemetry.logs._internal as _logs_mod  # OTel 1.46+
+except ImportError:
+    import opentelemetry._logs._internal as _logs_mod
+
 
 class InMemorySpanExporter(SpanExporter):
     """Simple in-memory span exporter for tests."""
@@ -49,7 +54,9 @@ class InMemorySpanExporter(SpanExporter):
 
 
 def _reset_otel_globals() -> None:
-    """Reset the global OTel tracer/meter providers to an unset state."""
+    """Reset all three global OTel providers to an unset state."""
+    _logs_mod._LOGGER_PROVIDER = None
+    _logs_mod._LOGGER_PROVIDER_SET_ONCE = Once()
     _trace_mod._TRACER_PROVIDER = None
     _trace_mod._TRACER_PROVIDER_SET_ONCE = Once()
     _metrics_mod._METER_PROVIDER = None
